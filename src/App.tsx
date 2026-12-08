@@ -1,0 +1,975 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { ReactFlowProvider } from '@xyflow/react';
+import {
+  BookOpen,
+  Download,
+  EllipsisVertical,
+  FileText,
+  Hexagon,
+  LayoutGrid,
+  Network,
+  PanelLeft,
+  Plus,
+  Search,
+  Table2,
+  Upload,
+  Workflow,
+} from 'lucide-react';
+import { FlowCanvas } from './components/FlowCanvas';
+import { FullTurtleView } from './components/FullTurtleView';
+import { LeftSidebar } from './components/LeftSidebar';
+import { QuickSearchModal } from './components/QuickSearchModal';
+import { SystemModals } from './components/SystemModals';
+import { TurtleInspectorDrawer } from './components/TurtleInspectorDrawer';
+import { UsageMatrixView } from './components/UsageMatrixView';
+import {
+  createBlankTemplate,
+  createBusinessTemplate,
+  createManufacturingTemplate,
+} from './data/templates';
+import { analyzeSystem, getCatalogUsage } from './lib/graph';
+import {
+  CATEGORY_META,
+  fieldToCategory,
+  nonIoCategoryToField,
+  type ActiveModal,
+  type CatalogCategory,
+  type FlowViewMode,
+  type NewProcessDraft,
+  type NodeShowMode,
+  type ProcessStep,
+  type ProcessSystem,
+  type TurtleLegField,
+  type UtilCategoryFilter,
+  type UtilSortMode,
+  type UtilizationViewMode,
+  type WorkspaceMode,
+} from './types/turtle';
+
+const STORAGE_KEY = 'turtleflow_liam_v1';
+
+function createId(prefix: string): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
+}
+
+function loadInitialSystem(): ProcessSystem {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ProcessSystem>;
+      if (Array.isArray(parsed.processes) && Array.isArray(parsed.catalog)) {
+        return {
+          systemName: parsed.systemName || 'TurtleFlow System',
+          catalog: parsed.catalog,
+          processes: parsed.processes,
+        };
+      }
+    }
+  } catch {
+    // Fall back to default template when localStorage is unavailable or invalid.
+  }
+  return createManufacturingTemplate();
+}
+
+export function App() {
+  const [system, setSystem] = useState<ProcessSystem>(loadInitialSystem);
+  const [mode, setMode] = useState<WorkspaceMode>('flow');
+  const [flowView, setFlowView] = useState<FlowViewMode>('canvas');
+  const [utilView, setUtilView] = useState<UtilizationViewMode>('graph');
+  const [showMode, setShowMode] = useState<NodeShowMode>('IO_HANDLES');
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [selectedProcessId, setSelectedProcessId] = useState<string | null>(
+    () => loadInitialSystem().processes[0]?.id ?? null,
+  );
+  const [processSearch, setProcessSearch] = useState('');
+  const [utilCategory, setUtilCategory] = useState<UtilCategoryFilter>('all');
+  const [utilSearch, setUtilSearch] = useState('');
+  const [utilSort, setUtilSort] = useState<UtilSortMode>('most_used');
+  const [utilSelectedIds, setUtilSelectedIds] = useState<string[]>([]);
+  const [utilShowAllCategory, setUtilShowAllCategory] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [systemMenuOpen, setSystemMenuOpen] = useState(false);
+  const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
+  const [toast, setToast] = useState<string | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(system));
+    } catch {
+      // Ignore storage quota / private mode errors.
+    }
+  }, [system]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (mode === 'utilization' && utilSelectedIds.length === 0 && system.catalog.length > 0) {
+      const topNonIo = system.catalog
+        .filter((item) => item.category !== 'io')
+        .sort((a, b) => getCatalogUsage(system, b.id).total - getCatalogUsage(system, a.id).total);
+      if (topNonIo[0]) {
+        setUtilSelectedIds([topNonIo[0].id]);
+      }
+    }
+  }, [mode, utilSelectedIds.length, system]);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const selectedProcess = useMemo(
+    () => system.processes.find((p) => p.id === selectedProcessId) ?? system.processes[0] ?? null,
+    [system.processes, selectedProcessId],
+  );
+
+  const handleUpdateField = useCallback(
+    <K extends keyof ProcessStep>(processId: string, field: K, value: ProcessStep[K]) => {
+      setSystem((prev) => ({
+        ...prev,
+        processes: prev.processes.map((proc) =>
+          proc.id === processId ? { ...proc, [field]: value } : proc,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleAddOrLinkItem = useCallback(
+    (processId: string, field: TurtleLegField, name: string, existingItemId?: string) => {
+      const category = fieldToCategory(field);
+
+      setSystem((prev) => {
+        const proc = prev.processes.find((p) => p.id === processId);
+        if (!proc) return prev;
+
+        let catalogItem = existingItemId
+          ? prev.catalog.find((item) => item.id === existingItemId)
+          : undefined;
+        let nextCatalog = prev.catalog;
+
+        if (!catalogItem) {
+          const trimmed = name.trim();
+          if (!trimmed) return prev;
+
+          catalogItem = prev.catalog.find(
+            (item) =>
+              item.category === category && item.name.toLowerCase() === trimmed.toLowerCase(),
+          );
+          if (!catalogItem) {
+            catalogItem = {
+              id: createId(category),
+              category,
+              name: trimmed,
+              detail: '',
+            };
+            nextCatalog = [...prev.catalog, catalogItem];
+          }
+        }
+
+        if (proc[field].includes(catalogItem.id)) return prev;
+
+        const nextSystem: ProcessSystem = {
+          ...prev,
+          catalog: nextCatalog,
+          processes: prev.processes.map((p) =>
+            p.id === processId ? { ...p, [field]: [...p[field], catalogItem.id] } : p,
+          ),
+        };
+
+        if (category === 'io') {
+          const { producersByItem, consumersByItem } = analyzeSystem(nextSystem);
+          if (field === 'inputs') {
+            const upstream = (producersByItem.get(catalogItem.id) ?? []).filter(
+              (p) => p.id !== processId,
+            );
+            notify(
+              upstream.length > 0
+                ? `Auto-linked from ${upstream.map((p) => p.code).join(', ')} via "${catalogItem.name}"`
+                : `Added "${catalogItem.name}" to growing I/O menu`,
+            );
+          } else {
+            const downstream = (consumersByItem.get(catalogItem.id) ?? []).filter(
+              (p) => p.id !== processId,
+            );
+            notify(
+              downstream.length > 0
+                ? `Auto-linked to ${downstream.map((p) => p.code).join(', ')} via "${catalogItem.name}"`
+                : `Added "${catalogItem.name}" to growing I/O menu`,
+            );
+          }
+        } else {
+          const count = getCatalogUsage(nextSystem, catalogItem.id).total;
+          notify(
+            count > 1
+              ? `Linked "${catalogItem.name}" (used in ${count} processes)`
+              : `Added "${catalogItem.name}"`,
+          );
+        }
+
+        return nextSystem;
+      });
+    },
+    [notify],
+  );
+
+  const handleRemoveItem = useCallback(
+    (processId: string, field: TurtleLegField, itemId: string) => {
+      setSystem((prev) => ({
+        ...prev,
+        processes: prev.processes.map((proc) =>
+          proc.id === processId
+            ? { ...proc, [field]: proc[field].filter((id) => id !== itemId) }
+            : proc,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleToggleMatrixAssignment = useCallback(
+    (processId: string, itemId: string) => {
+      setSystem((prev) => {
+        const proc = prev.processes.find((p) => p.id === processId);
+        const item = prev.catalog.find((c) => c.id === itemId);
+        if (!proc || !item) return prev;
+
+        return {
+          ...prev,
+          processes: prev.processes.map((p) => {
+            if (p.id !== processId) return p;
+
+            if (item.category === 'io') {
+              const isIn = p.inputs.includes(itemId);
+              const isOut = p.outputs.includes(itemId);
+              if (!isIn && !isOut) {
+                notify(`Set "${item.name}" as Input on ${p.code}`);
+                return { ...p, inputs: [...p.inputs, itemId] };
+              }
+              if (isIn && !isOut) {
+                notify(`Switched "${item.name}" to Output on ${p.code}`);
+                return {
+                  ...p,
+                  inputs: p.inputs.filter((id) => id !== itemId),
+                  outputs: [...p.outputs, itemId],
+                };
+              }
+              if (!isIn && isOut) {
+                notify(`Set "${item.name}" as both Input & Output on ${p.code}`);
+                return { ...p, inputs: [...p.inputs, itemId] };
+              }
+              notify(`Removed "${item.name}" from ${p.code}`);
+              return {
+                ...p,
+                inputs: p.inputs.filter((id) => id !== itemId),
+                outputs: p.outputs.filter((id) => id !== itemId),
+              };
+            }
+
+            const field = nonIoCategoryToField(item.category);
+            const assigned = p[field].includes(itemId);
+            notify(
+              assigned
+                ? `Unassigned "${item.name}" from ${p.code}`
+                : `Assigned "${item.name}" to ${p.code}`,
+            );
+            return {
+              ...p,
+              [field]: assigned
+                ? p[field].filter((id) => id !== itemId)
+                : [...p[field], itemId],
+            };
+          }),
+        };
+      });
+    },
+    [notify],
+  );
+
+  const handleConnectUtilization = useCallback(
+    (itemId: string, processId: string) => {
+      setSystem((prev) => {
+        const item = prev.catalog.find((c) => c.id === itemId);
+        const proc = prev.processes.find((p) => p.id === processId);
+        if (!item || !proc) return prev;
+
+        const field: TurtleLegField =
+          item.category === 'io' ? 'inputs' : nonIoCategoryToField(item.category);
+
+        if (proc[field].includes(itemId)) return prev;
+
+        notify(`Connected "${item.name}" → ${proc.code}`);
+        return {
+          ...prev,
+          processes: prev.processes.map((p) =>
+            p.id === processId ? { ...p, [field]: [...p[field], itemId] } : p,
+          ),
+        };
+      });
+    },
+    [notify],
+  );
+
+  const handleCreateProcess = useCallback(
+    (draft: NewProcessDraft) => {
+      const nextProcess: ProcessStep = {
+        id: createId('p'),
+        code: draft.code,
+        name: draft.name,
+        systemType: draft.systemType,
+        owner: draft.owner,
+        description: draft.description,
+        activities: [
+          'Verify incoming inputs and specifications',
+          'Execute core process transformation',
+          'Inspect and release outputs',
+        ],
+        inputs: draft.prelinkOutputId ? [draft.prelinkOutputId] : [],
+        outputs: [],
+        resources: [],
+        people: [],
+        methods: [],
+        criteria: [],
+      };
+
+      setSystem((prev) => ({
+        ...prev,
+        processes: [...prev.processes, nextProcess],
+      }));
+      setSelectedProcessId(nextProcess.id);
+      setMode('flow');
+      setInspectorOpen(true);
+      notify(`Created ${nextProcess.code} — ${nextProcess.name}`);
+    },
+    [notify],
+  );
+
+  const handleDuplicateProcess = useCallback(
+    (processId: string) => {
+      const source = system.processes.find((p) => p.id === processId);
+      if (!source) return;
+
+      const copy: ProcessStep = {
+        ...structuredClone(source),
+        id: createId('p'),
+        code: `P-${String(system.processes.length + 1).padStart(2, '0')}`,
+        name: `${source.name} (Copy)`,
+      };
+
+      setSystem((prev) => ({
+        ...prev,
+        processes: [...prev.processes, copy],
+      }));
+      setSelectedProcessId(copy.id);
+      notify(`Duplicated as ${copy.code}`);
+    },
+    [system.processes, notify],
+  );
+
+  const handleDeleteProcess = useCallback(
+    (processId: string) => {
+      const target = system.processes.find((p) => p.id === processId);
+      if (!target) return;
+
+      setSystem((prev) => ({
+        ...prev,
+        processes: prev.processes.filter((p) => p.id !== processId),
+      }));
+      if (selectedProcessId === processId) {
+        setSelectedProcessId(system.processes.find((p) => p.id !== processId)?.id ?? null);
+      }
+      notify(`Deleted ${target.code}`);
+    },
+    [system.processes, selectedProcessId, notify],
+  );
+
+  const handleJumpUtilization = useCallback(
+    (itemId: string) => {
+      const item = system.catalog.find((c) => c.id === itemId);
+      if (!item) return;
+
+      setMode('utilization');
+      setUtilView('graph');
+      setUtilCategory(item.category);
+      setUtilShowAllCategory(false);
+      setUtilSelectedIds([itemId]);
+    },
+    [system.catalog],
+  );
+
+  const handleSelectUtilItem = useCallback((itemId: string, multiSelect: boolean) => {
+    setUtilShowAllCategory(false);
+    setUtilSelectedIds((prev) =>
+      multiSelect
+        ? prev.includes(itemId)
+          ? prev.filter((id) => id !== itemId)
+          : [...prev, itemId]
+        : [itemId],
+    );
+  }, []);
+
+  const handleLoadTemplate = (template: 'manufacturing' | 'business' | 'blank') => {
+    setSystemMenuOpen(false);
+    const next =
+      template === 'manufacturing'
+        ? createManufacturingTemplate()
+        : template === 'business'
+          ? createBusinessTemplate()
+          : createBlankTemplate();
+
+    setSystem(next);
+    setSelectedProcessId(next.processes[0]?.id ?? null);
+    setUtilSelectedIds([]);
+    notify(`Loaded "${next.systemName}"`);
+  };
+
+  const handleExportJson = () => {
+    setSystemMenuOpen(false);
+    const blob = new Blob([JSON.stringify(system, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${system.systemName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_turtleflow.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('Exported system JSON');
+  };
+
+  const handleImportJson = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as Partial<ProcessSystem>;
+        if (!Array.isArray(parsed.processes) || !Array.isArray(parsed.catalog)) {
+          throw new Error('Invalid');
+        }
+        const imported: ProcessSystem = {
+          systemName: parsed.systemName || 'Imported System',
+          catalog: parsed.catalog,
+          processes: parsed.processes,
+        };
+        setSystem(imported);
+        setSelectedProcessId(imported.processes[0]?.id ?? null);
+        setUtilSelectedIds([]);
+        notify(`Imported "${imported.systemName}"`);
+      } catch {
+        notify('Invalid TurtleFlow JSON file');
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+  };
+
+  const topUtilizationStats = useMemo(() => {
+    const topFor = (category: CatalogCategory) =>
+      system.catalog
+        .filter((item) => item.category === category)
+        .map((item) => ({ name: item.name, count: getCatalogUsage(system, item.id).total }))
+        .sort((a, b) => b.count - a.count)[0] ?? { name: '—', count: 0 };
+
+    return {
+      people: topFor('people'),
+      resource: topFor('resource'),
+      method: topFor('method'),
+      criteria: topFor('criteria'),
+    };
+  }, [system]);
+
+  return (
+    <div className="tf-app" onClick={() => systemMenuOpen && setSystemMenuOpen(false)}>
+      <header className="tf-appbar">
+        <div className="tf-brand">
+          <button
+            type="button"
+            className="tf-icon-btn"
+            title="Toggle left sidebar"
+            onClick={() => setLeftSidebarOpen((prev) => !prev)}
+          >
+            <PanelLeft size={16} />
+          </button>
+
+          <div className="tf-brand-mark" aria-hidden="true">
+            <Hexagon size={17} />
+          </div>
+
+          <div style={{ minWidth: 0 }}>
+            <h1 className="tf-brand-title">TurtleFlow</h1>
+            <div className="tf-brand-sub" title={system.systemName}>
+              {system.systemName}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div className="tf-segmented" role="tablist" aria-label="Workspace mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'flow'}
+              className={`tf-seg-btn ${mode === 'flow' ? 'active' : ''}`}
+              onClick={() => setMode('flow')}
+            >
+              <Workflow size={14} />
+              <span>Process Flow</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'utilization'}
+              className={`tf-seg-btn ${mode === 'utilization' ? 'active' : ''}`}
+              onClick={() => setMode('utilization')}
+            >
+              <Network size={14} />
+              <span>Utilization Mode</span>
+            </button>
+          </div>
+
+          {mode === 'flow' ? (
+            <div className="tf-segmented">
+              <button
+                type="button"
+                className={`tf-seg-btn ${flowView === 'canvas' ? 'active-soft' : ''}`}
+                onClick={() => setFlowView('canvas')}
+              >
+                <LayoutGrid size={13} />
+                <span>Flow Canvas</span>
+              </button>
+              <button
+                type="button"
+                className={`tf-seg-btn ${flowView === 'turtle' ? 'active-soft' : ''}`}
+                onClick={() => setFlowView('turtle')}
+              >
+                <Hexagon size={13} />
+                <span>Turtle Diagram</span>
+              </button>
+            </div>
+          ) : (
+            <div className="tf-segmented">
+              <button
+                type="button"
+                className={`tf-seg-btn ${utilView === 'graph' ? 'active-soft' : ''}`}
+                onClick={() => setUtilView('graph')}
+              >
+                <Network size={13} />
+                <span>Connection Graph</span>
+              </button>
+              <button
+                type="button"
+                className={`tf-seg-btn ${utilView === 'matrix' ? 'active-soft' : ''}`}
+                onClick={() => setUtilView('matrix')}
+              >
+                <Table2 size={13} />
+                <span>Usage Matrix</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="tf-actions">
+          <button
+            type="button"
+            className="tf-btn"
+            title="Quick search (Cmd/Ctrl + K)"
+            onClick={() => setQuickSearchOpen(true)}
+          >
+            <Search size={13} />
+            <span className="tf-kbd">⌘K</span>
+          </button>
+
+          <button
+            type="button"
+            className="tf-btn"
+            onClick={() => setModal({ kind: 'registry', category: 'io' })}
+          >
+            <BookOpen size={13} />
+            <span>Registry ({system.catalog.length})</span>
+          </button>
+
+          <button
+            type="button"
+            className="tf-btn tf-btn-primary"
+            onClick={() => setModal({ kind: 'new_process' })}
+          >
+            <Plus size={14} />
+            <span>New Process</span>
+          </button>
+
+          <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="tf-btn"
+              style={{ padding: '6px 8px' }}
+              aria-label="System menu"
+              onClick={() => setSystemMenuOpen((prev) => !prev)}
+            >
+              <EllipsisVertical size={14} />
+            </button>
+
+            {systemMenuOpen && (
+              <div
+                className="tf-combo-menu"
+                style={{ left: 'auto', right: 0, width: 248, maxHeight: 360 }}
+              >
+                <div
+                  style={{
+                    padding: '6px 8px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: 'var(--muted-foreground, #8b949e)',
+                    borderBottom: '1px solid var(--card-border, #222a38)',
+                  }}
+                >
+                  Load System Template
+                </div>
+
+                <button
+                  type="button"
+                  className="tf-combo-item"
+                  onClick={() => handleLoadTemplate('manufacturing')}
+                >
+                  <span>Precision CNC Manufacturing</span>
+                  <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>6 steps</span>
+                </button>
+                <button
+                  type="button"
+                  className="tf-combo-item"
+                  onClick={() => handleLoadTemplate('business')}
+                >
+                  <span>Enterprise Order-to-Cash</span>
+                  <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>5 steps</span>
+                </button>
+                <button
+                  type="button"
+                  className="tf-combo-item"
+                  onClick={() => handleLoadTemplate('blank')}
+                >
+                  <span>Blank Process System</span>
+                  <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>1 step</span>
+                </button>
+
+                <div
+                  style={{ margin: '4px 0', borderTop: '1px solid var(--card-border, #222a38)' }}
+                />
+
+                <button type="button" className="tf-combo-item" onClick={handleExportJson}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <Download size={13} /> Export System JSON
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="tf-combo-item"
+                  onClick={() => {
+                    setSystemMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <Upload size={13} /> Import System JSON
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="tf-combo-item"
+                  onClick={() => {
+                    setSystemMenuOpen(false);
+                    setModal({ kind: 'audit' });
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <FileText size={13} /> Audit Report (Markdown)
+                  </span>
+                </button>
+              </div>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={handleImportJson}
+            />
+          </div>
+        </div>
+      </header>
+
+      <div className="tf-body">
+        <LeftSidebar
+          open={leftSidebarOpen}
+          mode={mode}
+          system={system}
+          selectedProcessId={selectedProcess?.id ?? null}
+          processSearch={processSearch}
+          onProcessSearchChange={setProcessSearch}
+          onSelectProcess={(processId) => {
+            setSelectedProcessId(processId);
+            setInspectorOpen(true);
+          }}
+          onToggleProcessHidden={(processId) =>
+            setSystem((prev) => ({
+              ...prev,
+              processes: prev.processes.map((proc) =>
+                proc.id === processId ? { ...proc, hidden: !proc.hidden } : proc,
+              ),
+            }))
+          }
+          onRenameSystem={() => setModal({ kind: 'rename_system' })}
+          utilCategory={utilCategory}
+          onUtilCategoryChange={setUtilCategory}
+          utilSearch={utilSearch}
+          onUtilSearchChange={setUtilSearch}
+          utilSort={utilSort}
+          onUtilSortChange={setUtilSort}
+          utilSelectedIds={utilSelectedIds}
+          onSelectUtilItem={handleSelectUtilItem}
+          onClearUtilSelection={() => setUtilSelectedIds([])}
+          utilShowAllCategory={utilShowAllCategory}
+          onToggleUtilShowAllCategory={() => setUtilShowAllCategory((prev) => !prev)}
+        />
+
+        <main className="tf-main">
+          {mode === 'utilization' && (
+            <div className="tf-util-banner">
+              {[
+                {
+                  label: 'Most Utilized Person',
+                  stat: topUtilizationStats.people,
+                  color: CATEGORY_META.people.colorExpr,
+                },
+                {
+                  label: 'Most Shared Resource',
+                  stat: topUtilizationStats.resource,
+                  color: CATEGORY_META.resource.colorExpr,
+                },
+                {
+                  label: 'Most Referenced Method',
+                  stat: topUtilizationStats.method,
+                  color: CATEGORY_META.method.colorExpr,
+                },
+                {
+                  label: 'Broadest KPI / Measure',
+                  stat: topUtilizationStats.criteria,
+                  color: CATEGORY_META.criteria.colorExpr,
+                },
+              ].map((card) => (
+                <div key={card.label} className="tf-stat-card">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 12,
+                      color: 'var(--muted-foreground, #8b949e)',
+                    }}
+                  >
+                    <span
+                      style={{ width: 7, height: 7, borderRadius: 99, background: card.color }}
+                    />
+                    <span>{card.label}</span>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 700,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {card.stat.name}
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: 'ui-monospace, monospace',
+                      fontSize: 12,
+                      color: 'var(--muted-foreground, #8b949e)',
+                    }}
+                  >
+                    {card.stat.count}/{system.processes.length} processes
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {mode === 'flow' && flowView === 'turtle' ? (
+            <FullTurtleView
+              system={system}
+              process={selectedProcess}
+              onBackToCanvas={() => setFlowView('canvas')}
+              onSelectProcess={(id) => setSelectedProcessId(id)}
+              onUpdateField={handleUpdateField}
+              onAddOrLinkItem={handleAddOrLinkItem}
+              onRemoveItem={handleRemoveItem}
+              onNewLinkedProcess={(outputId) =>
+                setModal({ kind: 'new_process', prelinkOutputId: outputId })
+              }
+              onJumpUtilization={handleJumpUtilization}
+            />
+          ) : mode === 'utilization' && utilView === 'matrix' ? (
+            <UsageMatrixView
+              system={system}
+              categoryFilter={utilCategory}
+              searchQuery={utilSearch}
+              onToggleAssignment={handleToggleMatrixAssignment}
+              onOpenTurtle={(id) => {
+                setSelectedProcessId(id);
+                setMode('flow');
+                setFlowView('turtle');
+              }}
+            />
+          ) : (
+            <ReactFlowProvider>
+              <FlowCanvas
+                system={system}
+                mode={mode}
+                showMode={showMode}
+                selectedProcessId={selectedProcess?.id ?? null}
+                utilSelectedIds={utilSelectedIds}
+                utilShowAllCategory={utilShowAllCategory}
+                utilCategory={utilCategory}
+                onChangeShowMode={setShowMode}
+                onSelectProcess={(id) => {
+                  setSelectedProcessId(id);
+                  setInspectorOpen(true);
+                }}
+                onOpenFullTurtle={(id) => {
+                  setSelectedProcessId(id);
+                  setMode('flow');
+                  setFlowView('turtle');
+                }}
+                onJumpUtilization={handleJumpUtilization}
+                onConnectUtilization={handleConnectUtilization}
+                onNotify={notify}
+              />
+            </ReactFlowProvider>
+          )}
+        </main>
+
+        {mode === 'flow' && flowView === 'canvas' && inspectorOpen && selectedProcess && (
+          <TurtleInspectorDrawer
+            system={system}
+            process={selectedProcess}
+            onClose={() => setInspectorOpen(false)}
+            onOpenFullTurtle={(id) => {
+              setSelectedProcessId(id);
+              setFlowView('turtle');
+            }}
+            onSelectProcess={(id) => setSelectedProcessId(id)}
+            onUpdateField={handleUpdateField}
+            onAddOrLinkItem={handleAddOrLinkItem}
+            onRemoveItem={handleRemoveItem}
+            onDuplicateProcess={handleDuplicateProcess}
+            onDeleteProcess={handleDeleteProcess}
+            onNewLinkedProcess={(outputId) =>
+              setModal({ kind: 'new_process', prelinkOutputId: outputId })
+            }
+            onJumpUtilization={handleJumpUtilization}
+          />
+        )}
+      </div>
+
+      <QuickSearchModal
+        open={quickSearchOpen}
+        system={system}
+        onClose={() => setQuickSearchOpen(false)}
+        onSelectProcess={(id) => {
+          setSelectedProcessId(id);
+          setMode('flow');
+          setInspectorOpen(true);
+        }}
+        onJumpUtilization={handleJumpUtilization}
+      />
+
+      <SystemModals
+        modal={modal}
+        system={system}
+        onClose={() => setModal({ kind: 'none' })}
+        onCreateProcess={handleCreateProcess}
+        onAddCatalogDirect={(category, name, detail) => {
+          if (
+            system.catalog.some(
+              (item) =>
+                item.category === category && item.name.toLowerCase() === name.toLowerCase(),
+            )
+          ) {
+            notify('Item already exists in this registry');
+            return;
+          }
+          setSystem((prev) => ({
+            ...prev,
+            catalog: [
+              ...prev.catalog,
+              { id: createId(category), category, name, detail },
+            ],
+          }));
+          notify(`Added "${name}" to ${CATEGORY_META[category].shortLabel}`);
+        }}
+        onUpdateCatalogItem={(itemId, name, detail) => {
+          setSystem((prev) => ({
+            ...prev,
+            catalog: prev.catalog.map((item) =>
+              item.id === itemId ? { ...item, name, detail } : item,
+            ),
+          }));
+        }}
+        onDeleteCatalogItem={(itemId) => {
+          setSystem((prev) => ({
+            ...prev,
+            catalog: prev.catalog.filter((item) => item.id !== itemId),
+            processes: prev.processes.map((proc) => ({
+              ...proc,
+              inputs: proc.inputs.filter((id) => id !== itemId),
+              outputs: proc.outputs.filter((id) => id !== itemId),
+              resources: proc.resources.filter((id) => id !== itemId),
+              people: proc.people.filter((id) => id !== itemId),
+              methods: proc.methods.filter((id) => id !== itemId),
+              criteria: proc.criteria.filter((id) => id !== itemId),
+            })),
+          }));
+          setUtilSelectedIds((prev) => prev.filter((id) => id !== itemId));
+          notify('Removed item from shared registry');
+        }}
+        onSwitchRegistryCategory={(category) => setModal({ kind: 'registry', category })}
+        onRenameSystem={(name) => setSystem((prev) => ({ ...prev, systemName: name }))}
+        onNotify={notify}
+      />
+
+      {toast && (
+        <div className="tf-toast" role="status">
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: 99,
+              background: 'var(--primary, #22c55e)',
+            }}
+          />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

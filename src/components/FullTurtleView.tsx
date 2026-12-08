@@ -1,0 +1,603 @@
+import { useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, Network, Plus, X } from 'lucide-react';
+import { analyzeSystem, getCatalogUsage } from '../lib/graph';
+import {
+  CATEGORY_META,
+  OUTPUT_COLOR,
+  SYSTEM_TYPES,
+  fieldToCategory,
+  type ProcessStep,
+  type ProcessSystem,
+  type TurtleLegField,
+} from '../types/turtle';
+import { GrowingMenuCombo } from './GrowingMenuCombo';
+
+interface FullTurtleViewProps {
+  system: ProcessSystem;
+  process: ProcessStep | null;
+  onBackToCanvas: () => void;
+  onSelectProcess: (processId: string) => void;
+  onUpdateField: <K extends keyof ProcessStep>(
+    processId: string,
+    field: K,
+    value: ProcessStep[K],
+  ) => void;
+  onAddOrLinkItem: (
+    processId: string,
+    field: TurtleLegField,
+    name: string,
+    existingItemId?: string,
+  ) => void;
+  onRemoveItem: (processId: string, field: TurtleLegField, itemId: string) => void;
+  onNewLinkedProcess: (outputItemId: string) => void;
+  onJumpUtilization: (itemId: string) => void;
+}
+
+export function FullTurtleView({
+  system,
+  process,
+  onBackToCanvas,
+  onSelectProcess,
+  onUpdateField,
+  onAddOrLinkItem,
+  onRemoveItem,
+  onNewLinkedProcess,
+  onJumpUtilization,
+}: FullTurtleViewProps) {
+  const [newActivity, setNewActivity] = useState('');
+
+  if (!process) {
+    return (
+      <div
+        className="tf-turtle-scroll"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      >
+        <div className="tf-card" style={{ maxWidth: 420, textAlign: 'center' }}>
+          <div style={{ fontWeight: 700 }}>No process selected</div>
+          <p style={{ fontSize: 12, color: 'var(--muted-foreground, #8b949e)', margin: 0 }}>
+            Select a process from the sidebar or create a new process step.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const { catalogMap, producersByItem, consumersByItem, links } = analyzeSystem(system);
+
+  const upstreamProcesses = Array.from(
+    new Map(
+      links
+        .filter((l) => l.targetProcessId === process.id)
+        .map((l) => [l.sourceProcessId, system.processes.find((p) => p.id === l.sourceProcessId)]),
+    ).values(),
+  ).filter((p): p is ProcessStep => Boolean(p));
+
+  const downstreamProcesses = Array.from(
+    new Map(
+      links
+        .filter((l) => l.sourceProcessId === process.id)
+        .map((l) => [l.targetProcessId, system.processes.find((p) => p.id === l.targetProcessId)]),
+    ).values(),
+  ).filter((p): p is ProcessStep => Boolean(p));
+
+  const renderLegBox = (
+    gridClass: string,
+    field: TurtleLegField,
+    title: string,
+    subtitle: string,
+  ) => {
+    const category = fieldToCategory(field);
+    const color = field === 'outputs' ? OUTPUT_COLOR : CATEGORY_META[category].colorExpr;
+    const assignedIds = process[field];
+
+    return (
+      <section className={`tf-card ${gridClass}`}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            justifyContent: 'space-between',
+            gap: 8,
+            paddingBottom: 6,
+            borderBottom: '1px solid var(--card-border, #222a38)',
+          }}
+        >
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 2, background: color }} />
+              <span>{title}</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--muted-foreground, #8b949e)', marginTop: 2 }}>
+              {subtitle}
+            </div>
+          </div>
+          <span className="tf-node-badge">{assignedIds.length}</span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {assignedIds.length === 0 && (
+            <div
+              style={{
+                fontSize: 12,
+                color: 'var(--muted-foreground, #8b949e)',
+                fontStyle: 'italic',
+              }}
+            >
+              None assigned yet.
+            </div>
+          )}
+
+          {assignedIds.map((itemId) => {
+            const item = catalogMap[itemId];
+            if (!item) return null;
+
+            const usage = getCatalogUsage(system, itemId);
+            const upstream =
+              field === 'inputs'
+                ? (producersByItem.get(itemId) ?? []).filter((p) => p.id !== process.id)
+                : [];
+            const downstream =
+              field === 'outputs'
+                ? (consumersByItem.get(itemId) ?? []).filter((p) => p.id !== process.id)
+                : [];
+
+            return (
+              <div
+                key={itemId}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: `color-mix(in srgb, ${color} 12%, transparent)`,
+                  border: `1px solid color-mix(in srgb, ${color} 34%, var(--border, #262e3d))`,
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600 }}>{item.name}</div>
+                    {item.detail && (
+                      <div style={{ color: 'var(--muted-foreground, #8b949e)', marginTop: 2 }}>
+                        {item.detail}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      className="tf-icon-btn"
+                      title="Show utilization"
+                      onClick={() => onJumpUtilization(itemId)}
+                    >
+                      <Network size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tf-icon-btn"
+                      title="Remove"
+                      onClick={() => onRemoveItem(process.id, field, itemId)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+
+                {field === 'inputs' && (
+                  <div style={{ marginTop: 5, fontSize: 12, color: 'var(--muted-foreground, #8b949e)' }}>
+                    {upstream.length > 0 ? (
+                      <>
+                        Auto-linked ←{' '}
+                        {upstream.map((proc, i) => (
+                          <span key={proc.id}>
+                            {i > 0 && ', '}
+                            <button
+                              type="button"
+                              onClick={() => onSelectProcess(proc.id)}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                color: 'var(--link, #38bdf8)',
+                                fontFamily: 'ui-monospace, monospace',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                padding: 0,
+                              }}
+                            >
+                              {proc.code}
+                            </button>
+                          </span>
+                        ))}
+                      </>
+                    ) : (
+                      'External source'
+                    )}
+                  </div>
+                )}
+
+                {field === 'outputs' && (
+                  <div
+                    style={{
+                      marginTop: 5,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: 12,
+                      color: 'var(--muted-foreground, #8b949e)',
+                    }}
+                  >
+                    {downstream.length > 0 ? (
+                      <span>
+                        Auto-linked →{' '}
+                        {downstream.map((proc, i) => (
+                          <span key={proc.id}>
+                            {i > 0 && ', '}
+                            <button
+                              type="button"
+                              onClick={() => onSelectProcess(proc.id)}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                color: 'var(--link, #38bdf8)',
+                                fontFamily: 'ui-monospace, monospace',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                padding: 0,
+                              }}
+                            >
+                              {proc.code}
+                            </button>
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <>
+                        <span>External deliverable</span>
+                        <button
+                          type="button"
+                          onClick={() => onNewLinkedProcess(itemId)}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--link, #38bdf8)',
+                            cursor: 'pointer',
+                            fontSize: 12,
+                            padding: 0,
+                          }}
+                        >
+                          + Next step
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {field !== 'inputs' && field !== 'outputs' && usage.total > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpUtilization(itemId)}
+                    style={{
+                      marginTop: 5,
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--link, #38bdf8)',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      padding: 0,
+                    }}
+                  >
+                    Shared across {usage.total} processes ↗
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ marginTop: 'auto' }}>
+          <GrowingMenuCombo
+            system={system}
+            process={process}
+            field={field}
+            onAddOrLink={onAddOrLinkItem}
+          />
+        </div>
+      </section>
+    );
+  };
+
+  return (
+    <div className="tf-turtle-scroll">
+      <div
+        style={{
+          maxWidth: 1320,
+          margin: '0 auto 14px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <button type="button" className="tf-btn" onClick={onBackToCanvas}>
+          <ArrowLeft size={14} />
+          <span>Back to Interactive Flow Canvas</span>
+        </button>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 10px',
+              borderRadius: 8,
+              background: 'var(--card, #141922)',
+              border: '1px solid var(--border, #262e3d)',
+            }}
+          >
+            <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>Upstream:</span>
+            {upstreamProcesses.length === 0 ? (
+              <span style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}>
+                External
+              </span>
+            ) : (
+              upstreamProcesses.map((proc) => (
+                <button
+                  key={proc.id}
+                  type="button"
+                  className="tf-btn"
+                  style={{ padding: '2px 7px' }}
+                  onClick={() => onSelectProcess(proc.id)}
+                >
+                  ← {proc.code}
+                </button>
+              ))
+            )}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 10px',
+              borderRadius: 8,
+              background: 'var(--card, #141922)',
+              border: '1px solid var(--border, #262e3d)',
+            }}
+          >
+            <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>Downstream:</span>
+            {downstreamProcesses.length === 0 ? (
+              <span style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}>
+                External
+              </span>
+            ) : (
+              downstreamProcesses.map((proc) => (
+                <button
+                  key={proc.id}
+                  type="button"
+                  className="tf-btn"
+                  style={{ padding: '2px 7px' }}
+                  onClick={() => onSelectProcess(proc.id)}
+                >
+                  {proc.code} →
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="tf-turtle-grid">
+        {renderLegBox(
+          'tf-t-res',
+          'resources',
+          'With What — Resources',
+          'Equipment, tools, facilities, software',
+        )}
+        {renderLegBox('tf-t-ppl', 'people', 'Who — People', 'Roles, skills, training required')}
+        {renderLegBox('tf-t-in', 'inputs', 'Inputs', 'What starts the process (auto-links)')}
+
+        <section className="tf-card tf-shell-card tf-t-shl">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              paddingBottom: 10,
+              borderBottom: '1px solid var(--card-border, #222a38)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  padding: '3px 8px',
+                  borderRadius: 6,
+                  background: 'color-mix(in srgb, var(--primary, #22c55e) 16%, transparent)',
+                  color: 'var(--primary, #22c55e)',
+                }}
+              >
+                SHELL · PROCESS
+              </span>
+              <input
+                type="text"
+                value={process.code}
+                onChange={(e) => onUpdateField(process.id, 'code', e.target.value)}
+                aria-label="Process code"
+                className="tf-input"
+                style={{ width: 82, fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}
+              />
+            </div>
+
+            <select
+              value={process.systemType}
+              onChange={(e) => onUpdateField(process.id, 'systemType', e.target.value)}
+              aria-label="System domain"
+              className="tf-input"
+              style={{ width: 'auto' }}
+            >
+              {SYSTEM_TYPES.map((domain) => (
+                <option key={domain} value={domain}>
+                  {domain}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <input
+            type="text"
+            value={process.name}
+            onChange={(e) => onUpdateField(process.id, 'name', e.target.value)}
+            placeholder="Process Name..."
+            className="tf-input"
+            style={{ fontSize: 16, fontWeight: 700 }}
+          />
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+            <span style={{ color: 'var(--muted-foreground, #8b949e)', flexShrink: 0 }}>Owner:</span>
+            <input
+              type="text"
+              value={process.owner}
+              onChange={(e) => onUpdateField(process.id, 'owner', e.target.value)}
+              placeholder="Process Owner..."
+              className="tf-input"
+            />
+          </div>
+
+          <textarea
+            rows={2}
+            value={process.description}
+            onChange={(e) => onUpdateField(process.id, 'description', e.target.value)}
+            placeholder="Process scope and purpose..."
+            className="tf-input"
+            style={{ resize: 'vertical' }}
+          />
+
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              paddingTop: 8,
+              borderTop: '1px solid var(--card-border, #222a38)',
+            }}
+          >
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'var(--muted-foreground, #8b949e)',
+                textTransform: 'uppercase',
+                letterSpacing: '0.03em',
+              }}
+            >
+              Main Activities &amp; Steps ({process.activities.length})
+            </span>
+
+            {process.activities.map((activity, idx) => (
+              <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <span
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: 99,
+                    background: 'var(--secondary, #1f2735)',
+                    fontFamily: 'ui-monospace, monospace',
+                    fontSize: 12,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  {idx + 1}
+                </span>
+                <input
+                  type="text"
+                  value={activity}
+                  onChange={(e) => {
+                    const updated = [...process.activities];
+                    updated[idx] = e.target.value;
+                    onUpdateField(process.id, 'activities', updated);
+                  }}
+                  className="tf-input"
+                  style={{ padding: '5px 8px' }}
+                />
+                <button
+                  type="button"
+                  className="tf-icon-btn"
+                  disabled={idx === 0}
+                  onClick={() => {
+                    const updated = [...process.activities];
+                    [updated[idx], updated[idx - 1]] = [updated[idx - 1], updated[idx]];
+                    onUpdateField(process.id, 'activities', updated);
+                  }}
+                >
+                  <ArrowUp size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="tf-icon-btn"
+                  disabled={idx === process.activities.length - 1}
+                  onClick={() => {
+                    const updated = [...process.activities];
+                    [updated[idx], updated[idx + 1]] = [updated[idx + 1], updated[idx]];
+                    onUpdateField(process.id, 'activities', updated);
+                  }}
+                >
+                  <ArrowDown size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="tf-icon-btn"
+                  onClick={() =>
+                    onUpdateField(
+                      process.id,
+                      'activities',
+                      process.activities.filter((_, i) => i !== idx),
+                    )
+                  }
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            ))}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newActivity.trim()) return;
+                onUpdateField(process.id, 'activities', [...process.activities, newActivity.trim()]);
+                setNewActivity('');
+              }}
+              style={{ display: 'flex', gap: 6, marginTop: 2 }}
+            >
+              <input
+                type="text"
+                value={newActivity}
+                onChange={(e) => setNewActivity(e.target.value)}
+                placeholder="+ Add activity step and press Enter..."
+                className="tf-input"
+              />
+              <button type="submit" className="tf-btn">
+                <Plus size={13} />
+                <span>Add</span>
+              </button>
+            </form>
+          </div>
+        </section>
+
+        {renderLegBox('tf-t-out', 'outputs', 'Outputs', 'What the process delivers (auto-links)')}
+        {renderLegBox(
+          'tf-t-mth',
+          'methods',
+          'How — Methods',
+          'Procedures, work instructions, forms, checklists',
+        )}
+        {renderLegBox('tf-t-kpi', 'criteria', 'Criteria / Measures', 'KPIs, targets, or metrics')}
+      </div>
+    </div>
+  );
+}

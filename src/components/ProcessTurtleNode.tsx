@@ -1,0 +1,346 @@
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { ArrowRight, FileText, Gauge, Layers, Maximize2, Users, Wrench } from 'lucide-react';
+import { inputHandleId, outputHandleId } from '../lib/graph';
+import { CATEGORY_META, OUTPUT_COLOR, type ProcessNodeData } from '../types/turtle';
+
+type ProcessTurtleNodeType = Node<ProcessNodeData, 'processTurtle'>;
+
+export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
+  const {
+    process,
+    catalogMap,
+    showMode,
+    isActiveHighlighted,
+    isHighlighted,
+    isDimmed,
+    utilizationMode,
+    matchedCount,
+    onOpenTurtle,
+    onJumpUtilization,
+  } = data;
+
+  const sizeClass =
+    showMode === 'SHELL_ONLY' ? 'compact' : showMode === 'FULL_TURTLE' ? 'wide' : '';
+  const stateClass = isActiveHighlighted
+    ? 'active'
+    : isHighlighted
+      ? 'highlighted'
+      : isDimmed
+        ? 'dimmed'
+        : '';
+
+  return (
+    <div className={`tf-node ${sizeClass} ${stateClass}`}>
+      <Handle
+        id="shell-in"
+        type="target"
+        position={Position.Left}
+        className="tf-handle"
+        style={{ top: 44, opacity: showMode === 'SHELL_ONLY' || utilizationMode ? 1 : 0 }}
+      />
+      <Handle
+        id="shell-out"
+        type="source"
+        position={Position.Right}
+        className="tf-handle tf-handle-out"
+        style={{ top: 44, opacity: showMode === 'SHELL_ONLY' && !utilizationMode ? 1 : 0 }}
+      />
+
+      <div className="tf-node-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <span className="tf-node-code">{process.code}</span>
+          <span className="tf-node-badge">{process.systemType}</span>
+        </div>
+        <button
+          type="button"
+          className="tf-icon-btn nodrag"
+          title="Open full Turtle Diagram view"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenTurtle(process.id);
+          }}
+        >
+          <Maximize2 size={13} />
+        </button>
+      </div>
+
+      <div className="tf-node-title">{process.name}</div>
+
+      <div className="tf-node-meta">
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <Layers size={12} />
+          {process.activities.length} steps
+        </span>
+
+        {utilizationMode ? (
+          <span
+            style={{
+              fontWeight: 600,
+              color:
+                (matchedCount ?? 0) > 0
+                  ? 'var(--primary, #22c55e)'
+                  : 'var(--muted-foreground, #8b949e)',
+            }}
+          >
+            {(matchedCount ?? 0) > 0
+              ? `${matchedCount} connection${(matchedCount ?? 0) > 1 ? 's' : ''}`
+              : 'Not used'}
+          </span>
+        ) : (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span title="Resources" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 99,
+                  background: CATEGORY_META.resource.colorExpr,
+                }}
+              />
+              {process.resources.length}
+            </span>
+            <span title="People" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 99,
+                  background: CATEGORY_META.people.colorExpr,
+                }}
+              />
+              {process.people.length}
+            </span>
+            <span title="Methods" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 99,
+                  background: CATEGORY_META.method.colorExpr,
+                }}
+              />
+              {process.methods.length}
+            </span>
+            <span
+              title="Criteria / Measures"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+            >
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: 99,
+                  background: CATEGORY_META.criteria.colorExpr,
+                }}
+              />
+              {process.criteria.length}
+            </span>
+          </span>
+        )}
+      </div>
+
+      {showMode !== 'SHELL_ONLY' && !utilizationMode && (
+        <>
+          <div className="tf-node-section">
+            <div className="tf-node-section-title">
+              <span style={{ color: CATEGORY_META.io.colorExpr }}>Inputs</span>
+              <span>{process.inputs.length}</span>
+            </div>
+            {process.inputs.length === 0 ? (
+              <div
+                className="tf-io-row"
+                style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}
+              >
+                No inputs assigned
+              </div>
+            ) : (
+              process.inputs.map((itemId) => {
+                const item = catalogMap[itemId];
+                if (!item) return null;
+                return (
+                  <div key={itemId} className="tf-io-row">
+                    <Handle
+                      id={inputHandleId(itemId)}
+                      type="target"
+                      position={Position.Left}
+                      className="tf-handle"
+                    />
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.name}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="tf-node-section">
+            <div className="tf-node-section-title">
+              <span style={{ color: OUTPUT_COLOR }}>Outputs</span>
+              <span>{process.outputs.length}</span>
+            </div>
+            {process.outputs.length === 0 ? (
+              <div
+                className="tf-io-row"
+                style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}
+              >
+                No outputs assigned
+              </div>
+            ) : (
+              process.outputs.map((itemId) => {
+                const item = catalogMap[itemId];
+                if (!item) return null;
+                return (
+                  <div key={itemId} className="tf-io-row">
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {item.name}
+                    </span>
+                    <ArrowRight size={12} style={{ color: OUTPUT_COLOR, flexShrink: 0 }} />
+                    <Handle
+                      id={outputHandleId(itemId)}
+                      type="source"
+                      position={Position.Right}
+                      className="tf-handle tf-handle-out"
+                    />
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </>
+      )}
+
+      {showMode === 'FULL_TURTLE' && !utilizationMode && (
+        <div className="tf-leg-grid">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 12,
+                fontWeight: 600,
+                color: CATEGORY_META.resource.colorExpr,
+              }}
+            >
+              <Wrench size={12} /> With What
+            </div>
+            {process.resources.slice(0, 3).map((itemId) => (
+              <button
+                key={itemId}
+                type="button"
+                className="tf-leg-pill nodrag"
+                title="Inspect utilization"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpUtilization(itemId);
+                }}
+              >
+                {catalogMap[itemId]?.name}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 12,
+                fontWeight: 600,
+                color: CATEGORY_META.people.colorExpr,
+              }}
+            >
+              <Users size={12} /> Who
+            </div>
+            {process.people.slice(0, 3).map((itemId) => (
+              <button
+                key={itemId}
+                type="button"
+                className="tf-leg-pill nodrag"
+                title="Inspect utilization"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpUtilization(itemId);
+                }}
+              >
+                {catalogMap[itemId]?.name}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 12,
+                fontWeight: 600,
+                color: CATEGORY_META.method.colorExpr,
+              }}
+            >
+              <FileText size={12} /> How
+            </div>
+            {process.methods.slice(0, 3).map((itemId) => (
+              <button
+                key={itemId}
+                type="button"
+                className="tf-leg-pill nodrag"
+                title="Inspect utilization"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpUtilization(itemId);
+                }}
+              >
+                {catalogMap[itemId]?.name}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 12,
+                fontWeight: 600,
+                color: CATEGORY_META.criteria.colorExpr,
+              }}
+            >
+              <Gauge size={12} /> Criteria
+            </div>
+            {process.criteria.slice(0, 3).map((itemId) => (
+              <button
+                key={itemId}
+                type="button"
+                className="tf-leg-pill nodrag"
+                title="Inspect utilization"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpUtilization(itemId);
+                }}
+              >
+                {catalogMap[itemId]?.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

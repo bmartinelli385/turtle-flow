@@ -1,0 +1,190 @@
+export type CatalogCategory = 'io' | 'resource' | 'people' | 'method' | 'criteria';
+
+export type NonIoCatalogCategory = Exclude<CatalogCategory, 'io'>;
+
+export type SystemDomain = 'Manufacturing' | 'Business' | 'Quality / QA' | 'Support';
+
+export const SYSTEM_TYPES: readonly SystemDomain[] = [
+  'Manufacturing',
+  'Business',
+  'Quality / QA',
+  'Support',
+] as const;
+
+export type TurtleLegField = 'inputs' | 'outputs' | 'resources' | 'people' | 'methods' | 'criteria';
+
+export type NonIoProcessField = 'resources' | 'people' | 'methods' | 'criteria';
+
+export interface CatalogItem {
+  id: string;
+  category: CatalogCategory;
+  name: string;
+  detail: string;
+}
+
+export interface ProcessStep {
+  id: string;
+  code: string;
+  name: string;
+  systemType: SystemDomain | string;
+  owner: string;
+  description: string;
+  activities: string[];
+  inputs: string[];
+  outputs: string[];
+  resources: string[];
+  people: string[];
+  methods: string[];
+  criteria: string[];
+  hidden?: boolean;
+}
+
+export interface ProcessSystem {
+  systemName: string;
+  catalog: CatalogItem[];
+  processes: ProcessStep[];
+}
+
+export type WorkspaceMode = 'flow' | 'utilization';
+export type FlowViewMode = 'canvas' | 'turtle';
+export type UtilizationViewMode = 'graph' | 'matrix';
+export type NodeShowMode = 'IO_HANDLES' | 'FULL_TURTLE' | 'SHELL_ONLY';
+export type UtilCategoryFilter = 'all' | CatalogCategory;
+export type UtilSortMode = 'most_used' | 'least_used' | 'alpha';
+
+export type ActiveModal =
+  | { kind: 'none' }
+  | { kind: 'new_process'; prelinkOutputId?: string }
+  | { kind: 'registry'; category: CatalogCategory }
+  | { kind: 'audit' }
+  | { kind: 'rename_system' };
+
+export interface CategoryMeta {
+  key: CatalogCategory;
+  label: string;
+  shortLabel: string;
+  colorExpr: string;
+  placeholder: string;
+  detailPlaceholder: string;
+}
+
+export const CATEGORY_META: Record<CatalogCategory, CategoryMeta> = {
+  io: {
+    key: 'io',
+    label: 'Inputs / Outputs',
+    shortLabel: 'I/O Items',
+    colorExpr: 'var(--chart-1, #38bdf8)',
+    placeholder: 'Select existing or type new I/O item...',
+    detailPlaceholder: 'e.g., Form, Spec, Material, Record',
+  },
+  resource: {
+    key: 'resource',
+    label: 'With What (Resources)',
+    shortLabel: 'Resources',
+    colorExpr: 'var(--chart-3, #f59e0b)',
+    placeholder: 'Select or add equipment, tool, software...',
+    detailPlaceholder: 'e.g., Machine ID, Software, Facility',
+  },
+  people: {
+    key: 'people',
+    label: 'Who (People)',
+    shortLabel: 'People',
+    colorExpr: 'var(--chart-4, #34d399)',
+    placeholder: 'Select or add role, skill, certification...',
+    detailPlaceholder: 'e.g., Role skill / certification required',
+  },
+  method: {
+    key: 'method',
+    label: 'How (Methods)',
+    shortLabel: 'Methods',
+    colorExpr: 'var(--chart-5, #fb7185)',
+    placeholder: 'Select or add SOP, work instruction, checklist...',
+    detailPlaceholder: 'e.g., SOP Rev / Standard reference',
+  },
+  criteria: {
+    key: 'criteria',
+    label: 'Criteria / Measures',
+    shortLabel: 'Criteria / KPIs',
+    colorExpr: 'var(--chart-6, #22d3ee)',
+    placeholder: 'Select or add KPI, target, tolerance...',
+    detailPlaceholder: 'e.g., Target threshold & review cadence',
+  },
+};
+
+export const OUTPUT_COLOR = 'var(--chart-2, #4ade80)';
+
+export function fieldToCategory(field: TurtleLegField): CatalogCategory {
+  if (field === 'inputs' || field === 'outputs') return 'io';
+  if (field === 'resources') return 'resource';
+  if (field === 'people') return 'people';
+  if (field === 'methods') return 'method';
+  return 'criteria';
+}
+
+export function nonIoCategoryToField(category: NonIoCatalogCategory): NonIoProcessField {
+  if (category === 'resource') return 'resources';
+  if (category === 'people') return 'people';
+  if (category === 'method') return 'methods';
+  return 'criteria';
+}
+
+export interface ProcessLink {
+  id: string;
+  sourceProcessId: string;
+  targetProcessId: string;
+  item: CatalogItem;
+}
+
+export interface SystemAnalysis {
+  catalogMap: Record<string, CatalogItem>;
+  producersByItem: Map<string, ProcessStep[]>;
+  consumersByItem: Map<string, ProcessStep[]>;
+  links: ProcessLink[];
+}
+
+export interface CatalogUsage {
+  processes: ProcessStep[];
+  asInput: ProcessStep[];
+  asOutput: ProcessStep[];
+  total: number;
+}
+
+export interface ProcessNodeData extends Record<string, unknown> {
+  process: ProcessStep;
+  catalogMap: Record<string, CatalogItem>;
+  showMode: NodeShowMode;
+  utilizationMode?: boolean;
+  matchedCount?: number;
+  isActiveHighlighted: boolean;
+  isHighlighted: boolean;
+  isDimmed: boolean;
+  onOpenTurtle: (processId: string) => void;
+  onJumpUtilization: (itemId: string) => void;
+}
+
+export interface ResourceHubNodeData extends Record<string, unknown> {
+  item: CatalogItem;
+  usedCount: number;
+  totalProcesses: number;
+  isActiveHighlighted: boolean;
+  isHighlighted: boolean;
+  isDimmed: boolean;
+}
+
+export interface AnimatedEdgeData extends Record<string, unknown> {
+  label: string;
+  items: CatalogItem[];
+  categoryColor: string;
+  isHighlighted: boolean;
+  isDimmed: boolean;
+  edgeKind: 'io_flow' | 'utilization';
+}
+
+export interface NewProcessDraft {
+  code: string;
+  name: string;
+  systemType: string;
+  owner: string;
+  description: string;
+  prelinkOutputId?: string;
+}

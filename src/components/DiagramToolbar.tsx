@@ -1,0 +1,98 @@
+import { useReactFlow, useStore } from '@xyflow/react';
+import { Maximize, Minus, Plus, Sparkles } from 'lucide-react';
+import type { NodeShowMode, WorkspaceMode } from '../types/turtle';
+
+interface DiagramToolbarProps {
+  mode: WorkspaceMode;
+  showMode: NodeShowMode;
+  onChangeShowMode: (mode: NodeShowMode) => void;
+  onTidyUp: () => void;
+}
+
+export function DiagramToolbar({
+  mode,
+  showMode,
+  onChangeShowMode,
+  onTidyUp,
+}: DiagramToolbarProps) {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const zoom = useStore((state) => state.transform[2]);
+
+  return (
+    <div className="tf-toolbar" role="toolbar" aria-label="Diagram controls">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <button
+          type="button"
+          className="tf-icon-btn"
+          title="Zoom out"
+          onClick={() => zoomOut({ duration: 180 })}
+        >
+          <Minus size={14} />
+        </button>
+        <span
+          style={{
+            fontFamily: 'ui-monospace, monospace',
+            fontSize: 12,
+            minWidth: 44,
+            textAlign: 'center',
+            color: 'var(--muted-foreground, #8b949e)',
+          }}
+        >
+          {Math.round(zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          className="tf-icon-btn"
+          title="Zoom in"
+          onClick={() => zoomIn({ duration: 180 })}
+        >
+          <Plus size={14} />
+        </button>
+      </div>
+
+      <div className="tf-toolbar-sep" />
+
+      <button
+        type="button"
+        className="tf-btn"
+        style={{ padding: '4px 8px' }}
+        title="Fit all nodes in view"
+        onClick={() => fitView({ padding: 0.16, duration: 240 })}
+      >
+        <Maximize size={13} />
+        <span>Fit</span>
+      </button>
+
+      <button
+        type="button"
+        className="tf-btn"
+        style={{ padding: '4px 8px' }}
+        title="Run ELK layered auto-layout (Liam Tidy Up)"
+        onClick={onTidyUp}
+      >
+        <Sparkles size={13} />
+        <span>Tidy Up</span>
+      </button>
+
+      {mode === 'flow' && (
+        <>
+          <div className="tf-toolbar-sep" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12, color: 'var(--muted-foreground, #8b949e)' }}>Show:</span>
+            <select
+              aria-label="Node detail mode"
+              value={showMode}
+              onChange={(e) => onChangeShowMode(e.target.value as NodeShowMode)}
+              className="tf-input"
+              style={{ width: 'auto', padding: '4px 8px' }}
+            >
+              <option value="IO_HANDLES">Inputs &amp; Outputs</option>
+              <option value="FULL_TURTLE">Full Turtle Legs</option>
+              <option value="SHELL_ONLY">Shell Only (Compact)</option>
+            </select>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
