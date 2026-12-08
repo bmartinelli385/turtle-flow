@@ -46,7 +46,8 @@ import {
   type WorkspaceMode,
 } from './types/turtle';
 
-const STORAGE_KEY = 'turtleflow_liam_v1';
+const STORAGE_KEY = 'taranturtle_v1';
+const LEGACY_STORAGE_KEY = 'turtleflow_liam_v1';
 
 function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
@@ -54,12 +55,12 @@ function createId(prefix: string): string {
 
 function loadInitialSystem(): ProcessSystem {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<ProcessSystem>;
       if (Array.isArray(parsed.processes) && Array.isArray(parsed.catalog)) {
         return {
-          systemName: parsed.systemName || 'TurtleFlow System',
+          systemName: parsed.systemName || 'Taranturtle System',
           catalog: parsed.catalog,
           processes: parsed.processes,
         };
@@ -445,7 +446,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${system.systemName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_turtleflow.json`;
+    link.download = `${system.systemName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_taranturtle.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify('Exported system JSON');
@@ -472,7 +473,7 @@ export function App() {
         setUtilSelectedIds([]);
         notify(`Imported "${imported.systemName}"`);
       } catch {
-        notify('Invalid TurtleFlow JSON file');
+        notify('Invalid Taranturtle JSON file');
       }
     };
     reader.readAsText(file);
@@ -512,7 +513,7 @@ export function App() {
           </div>
 
           <div style={{ minWidth: 0 }}>
-            <h1 className="tf-brand-title">TurtleFlow</h1>
+            <h1 className="tf-brand-title">Taranturtle</h1>
             <div className="tf-brand-sub" title={system.systemName}>
               {system.systemName}
             </div>
