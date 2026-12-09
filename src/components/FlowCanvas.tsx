@@ -25,6 +25,7 @@ import {
 } from '../lib/graph';
 import { layoutWithElk } from '../lib/layout';
 import type {
+  AutoLinkDeleteDraft,
   ConnectorDraft,
   ConnectorSource,
   NodeShowMode,
@@ -72,7 +73,7 @@ function mergePreservedPositions(
   }
 
   const isOccupied = (x: number, y: number) =>
-    Object.values(placed).some((p) => Math.abs(p.x - x) < 220 && Math.abs(p.y - y) < 140);
+    Object.values(placed).some((p) => Math.abs(p.x - x) < 280 && Math.abs(p.y - y) < 160);
 
   return freshNodes.map((node) => {
     const known = existingPosMap[node.id];
@@ -82,12 +83,12 @@ function mergePreservedPositions(
 
     // Place newly added or newly un-hidden node neatly without moving existing nodes
     const incomingEdge = freshEdges.find((e) => e.target === node.id && placed[e.source]);
-    let candidateX = incomingEdge ? placed[incomingEdge.source].x + 380 : maxX + 380;
+    let candidateX = incomingEdge ? placed[incomingEdge.source].x + 440 : maxX + 440;
     let candidateY = incomingEdge ? placed[incomingEdge.source].y : Math.round(avgY);
 
     let guard = 0;
     while (isOccupied(candidateX, candidateY) && guard < 12) {
-      candidateY += 180;
+      candidateY += 200;
       guard += 1;
     }
 
@@ -103,6 +104,7 @@ interface FlowCanvasProps {
   system: ProcessSystem;
   mode: WorkspaceMode;
   showMode: NodeShowMode;
+  shellFlowchartMode: boolean;
   heatmapEnabled: boolean;
   connectorMode: boolean;
   selectedProcessId: string | null;
@@ -119,10 +121,12 @@ interface FlowCanvasProps {
     positions: Record<string, { x: number; y: number }>,
   ) => void;
   onChangeShowMode: (mode: NodeShowMode) => void;
+  onToggleShellFlowchartMode: () => void;
   onToggleHeatmap: () => void;
   onToggleConnector: () => void;
   onOpenConnectorModal: (draft: ConnectorDraft) => void;
   onDeleteManualLink: (manualLinkId: string) => void;
+  onRequestDeleteAutoLink: (draft: AutoLinkDeleteDraft) => void;
   onSelectProcess: (processId: string) => void;
   onOpenFullTurtle: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
@@ -135,6 +139,7 @@ export function FlowCanvas({
   system,
   mode,
   showMode,
+  shellFlowchartMode,
   heatmapEnabled,
   connectorMode,
   selectedProcessId,
@@ -145,10 +150,12 @@ export function FlowCanvas({
   onSaveFlowViewport,
   onSaveFlowPositions,
   onChangeShowMode,
+  onToggleShellFlowchartMode,
   onToggleHeatmap,
   onToggleConnector,
   onOpenConnectorModal,
   onDeleteManualLink,
+  onRequestDeleteAutoLink,
   onSelectProcess,
   onOpenFullTurtle,
   onJumpUtilization,
@@ -159,6 +166,7 @@ export function FlowCanvas({
   const [nodes, setNodes, onNodesChange] = useNodesState<TurtleNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<TurtleEdge>([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [connectorSource, setConnectorSource] = useState<ConnectorSource | null>(null);
   const [pointerPos, setPointerPos] = useState<{ x: number; y: number } | null>(null);
   const [connectorKeyOpen, setConnectorKeyOpen] = useState(true);
@@ -168,6 +176,7 @@ export function FlowCanvas({
   const fitTimerRef = useRef<number | null>(null);
   const lastContextKeyRef = useRef<string | null>(null);
   const lastShowModeRef = useRef<NodeShowMode>(showMode);
+  const lastFlowchartModeRef = useRef<boolean>(shellFlowchartMode);
   const initialViewportRef = useRef<Viewport | undefined>(
     mode === 'flow' ? getSavedFlowState(projectId).viewport : undefined,
   );
@@ -383,6 +392,8 @@ export function FlowCanvas({
       onConnectorPickNewOutput: handleConnectorPickNewOutput,
       onConnectorPickNewInput: handleConnectorPickNewInput,
       onDeleteManualLink,
+      onRequestDeleteAutoLink,
+      onHoverEdge: setHoveredEdgeId,
     }),
     [
       onOpenFullTurtle,
@@ -392,6 +403,7 @@ export function FlowCanvas({
       handleConnectorPickNewOutput,
       handleConnectorPickNewInput,
       onDeleteManualLink,
+      onRequestDeleteAutoLink,
     ],
   );
 
@@ -407,7 +419,8 @@ export function FlowCanvas({
       const isShowModeChange =
         mode === 'flow' &&
         lastContextKeyRef.current === contextKey &&
-        lastShowModeRef.current !== showMode;
+        (lastShowModeRef.current !== showMode ||
+          (showMode === 'SHELL_ONLY' && lastFlowchartModeRef.current !== shellFlowchartMode));
 
       const scheduleFit = (duration = 240) => {
         if (fitTimerRef.current !== null) {
@@ -420,7 +433,13 @@ export function FlowCanvas({
       };
 
       if (mode === 'flow') {
-        const graph = buildFlowGraph(system, showMode, callbacks, heatmapRef.current);
+        const graph = buildFlowGraph(
+          system,
+          showMode,
+          callbacks,
+          heatmapRef.current,
+          shellFlowchartMode,
+        );
         const saved = getSavedFlowState(projectId);
         const livePosMap = !isContextChange ? extractPositionMap(nodesRef.current) : {};
         const existingPosMap = { ...(saved.positions ?? {}), ...livePosMap };
@@ -441,6 +460,7 @@ export function FlowCanvas({
           selectedIdRef.current,
           null,
           false,
+          null,
         );
         const withConnector = highlighted.nodes.map(
           (node) =>
@@ -456,9 +476,11 @@ export function FlowCanvas({
 
         lastContextKeyRef.current = contextKey;
         lastShowModeRef.current = showMode;
+        lastFlowchartModeRef.current = shellFlowchartMode;
         nodesRef.current = withConnector;
         edgesRef.current = highlighted.edges;
         onSaveFlowPositions(projectId, extractPositionMap(withConnector));
+        setHoveredEdgeId(null);
         setNodes(withConnector);
         setEdges(highlighted.edges);
 
@@ -489,6 +511,7 @@ export function FlowCanvas({
         lastContextKeyRef.current = contextKey;
         nodesRef.current = graph.nodes;
         edgesRef.current = graph.edges;
+        setHoveredEdgeId(null);
         setNodes(graph.nodes);
         setEdges(graph.edges);
 
@@ -502,6 +525,7 @@ export function FlowCanvas({
       mode,
       system,
       showMode,
+      shellFlowchartMode,
       callbacks,
       utilSelectedIds,
       utilShowAllCategory,
@@ -543,13 +567,27 @@ export function FlowCanvas({
 
     setNodes(
       (prevNodes) =>
-        applyHighlightState(prevNodes, currentEdges, activeSelection, hoveredNodeId, isUtil).nodes,
+        applyHighlightState(
+          prevNodes,
+          currentEdges,
+          activeSelection,
+          hoveredNodeId,
+          isUtil,
+          hoveredEdgeId,
+        ).nodes,
     );
     setEdges(
       (prevEdges) =>
-        applyHighlightState([], prevEdges, activeSelection, hoveredNodeId, isUtil).edges,
+        applyHighlightState(
+          [],
+          prevEdges,
+          activeSelection,
+          hoveredNodeId,
+          isUtil,
+          hoveredEdgeId,
+        ).edges,
     );
-  }, [hoveredNodeId, selectedProcessId, mode, setNodes, setEdges]);
+  }, [hoveredNodeId, hoveredEdgeId, selectedProcessId, mode, setNodes, setEdges]);
 
   const handleTidyUp = useCallback(async () => {
     if (mode === 'utilization') {
@@ -689,18 +727,19 @@ export function FlowCanvas({
           <path
             d={liveWirePath}
             fill="none"
-            stroke="#c084fc"
-            strokeWidth={2.4}
-            strokeDasharray="6 4"
+            stroke="#60a5fa"
+            strokeWidth={2.5}
+            strokeDasharray="7 5"
             strokeLinecap="round"
+            className="tf-edge-dashed-moving"
           />
-          <circle cx={pointerPos.x} cy={pointerPos.y} r={5} fill="#c084fc" />
+          <circle cx={pointerPos.x} cy={pointerPos.y} r={5} fill="#60a5fa" />
         </svg>
       )}
 
       {showBanner && (
         <div className="tf-connector-banner" role="status">
-          <Cable size={14} style={{ color: '#c084fc', flexShrink: 0 }} />
+          <Cable size={14} style={{ color: '#60a5fa', flexShrink: 0 }} />
           <div style={{ fontSize: 12, lineHeight: 1.35 }}>
             {sourceProcObj ? (
               <>
@@ -773,7 +812,7 @@ export function FlowCanvas({
         onEdgesChange={onEdgesChange}
         onConnect={handleConnect}
         onConnectEnd={handleConnectEnd}
-        connectionLineStyle={{ stroke: '#c084fc', strokeWidth: 2.4, strokeDasharray: '6 4' }}
+        connectionLineStyle={{ stroke: '#60a5fa', strokeWidth: 2.5, strokeDasharray: '7 5' }}
         onPaneClick={() => {
           if (connectorSource) {
             setConnectorSource(null);
@@ -782,6 +821,8 @@ export function FlowCanvas({
         }}
         onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
         onNodeMouseLeave={() => setHoveredNodeId(null)}
+        onEdgeMouseEnter={(_, edge) => setHoveredEdgeId(edge.id)}
+        onEdgeMouseLeave={() => setHoveredEdgeId(null)}
         onNodeClick={(_, node) => {
           if (node.id.startsWith('hub::')) return;
 
@@ -881,9 +922,11 @@ export function FlowCanvas({
       <DiagramToolbar
         mode={mode}
         showMode={showMode}
+        shellFlowchartMode={shellFlowchartMode}
         heatmapEnabled={heatmapEnabled}
         connectorMode={connectorMode || Boolean(connectorSource)}
         onChangeShowMode={onChangeShowMode}
+        onToggleShellFlowchartMode={onToggleShellFlowchartMode}
         onToggleHeatmap={onToggleHeatmap}
         onToggleConnector={() => {
           if (connectorSource) {

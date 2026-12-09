@@ -10,11 +10,13 @@ interface ConnectorKeyProps {
 function ConnectorSwatch({
   color,
   dashed = false,
+  moving = false,
   glow = false,
   particle = false,
 }: {
   color: string;
   dashed?: boolean;
+  moving?: boolean;
   glow?: boolean;
   particle?: boolean;
 }) {
@@ -33,12 +35,13 @@ function ConnectorSwatch({
         x2="28"
         y2="7"
         stroke={color}
-        strokeWidth={glow ? 2.4 : 1.9}
+        strokeWidth={glow ? 2.6 : 2}
         strokeDasharray={dashed ? '5 3' : undefined}
         strokeLinecap="round"
+        className={moving ? 'tf-edge-dashed-moving' : undefined}
         style={glow ? { filter: `drop-shadow(0 0 4px ${color})` } : undefined}
       />
-      {particle && <ellipse cx="14" cy="7" rx="3.4" ry="1.6" fill="#bbf7d0" />}
+      {particle && <circle cx="14" cy="7" r="2.6" fill="#86efac" stroke="#22c55e" strokeWidth="0.9" />}
       <path d="M 25 3.5 L 33 7 L 25 10.5 z" fill={color} />
     </svg>
   );
@@ -54,7 +57,7 @@ export function ConnectorKey({ mode, expanded, onToggle }: ConnectorKeyProps) {
         title="Show Connector Key"
         aria-expanded={false}
       >
-        <Cable size={12} style={{ color: '#c084fc' }} />
+        <Cable size={12} style={{ color: '#60a5fa' }} />
         <span>Connector Key</span>
         <ChevronUp size={12} style={{ color: 'var(--muted-foreground, #8b949e)' }} />
       </button>
@@ -65,7 +68,7 @@ export function ConnectorKey({ mode, expanded, onToggle }: ConnectorKeyProps) {
     <aside className="tf-connector-key" aria-label="Connector Key">
       <div className="tf-connector-key-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-          <Cable size={12} style={{ color: '#c084fc', flexShrink: 0 }} />
+          <Cable size={12} style={{ color: '#60a5fa', flexShrink: 0 }} />
           <span>Connector Key</span>
         </div>
         <button
@@ -87,28 +90,28 @@ export function ConnectorKey({ mode, expanded, onToggle }: ConnectorKeyProps) {
               <ConnectorSwatch color="#38bdf8" />
               <div className="tf-connector-key-text">
                 <strong>Auto-Linked I/O</strong>
-                <span>Same-named Output → Input</span>
+                <span>Same-name I/O (× confirms delete)</span>
               </div>
             </div>
 
             <div className="tf-connector-key-row">
-              <ConnectorSwatch color="#a855f7" dashed />
+              <ConnectorSwatch color="#3b82f6" dashed moving />
               <div className="tf-connector-key-text">
                 <strong>Manual Link</strong>
-                <span>Cross-name link (× pill removes)</span>
+                <span>Moving dashed blue (× removes)</span>
               </div>
             </div>
 
             <div className="tf-connector-key-row">
               <ConnectorSwatch color="#22c55e" glow particle />
               <div className="tf-connector-key-text">
-                <strong>Active Flow</strong>
-                <span>Selected / hovered process link</span>
+                <strong>Active / Hovered Flow</strong>
+                <span>Selected process or hovered link</span>
               </div>
             </div>
 
             <div className="tf-connector-key-row">
-              <ConnectorSwatch color="#c084fc" dashed />
+              <ConnectorSwatch color="#60a5fa" dashed />
               <div className="tf-connector-key-text">
                 <strong>Live Connector</strong>
                 <span>Wire being drawn to target</span>

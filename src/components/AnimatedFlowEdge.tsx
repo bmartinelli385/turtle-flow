@@ -1,9 +1,15 @@
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  getBezierPath,
+  getSmoothStepPath,
+  type EdgeProps,
+} from '@xyflow/react';
 import { X } from 'lucide-react';
 import type { TurtleEdge } from '../lib/graph';
 
 const PARTICLE_COUNT = 4;
-const PARTICLE_DURATION_SEC = 5;
+const PARTICLE_DURATION_SEC = 4.2;
 
 export function AnimatedFlowEdge({
   id,
@@ -15,35 +21,43 @@ export function AnimatedFlowEdge({
   targetPosition,
   data,
 }: EdgeProps<TurtleEdge>) {
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const isFlowchart = Boolean(data?.isFlowchartEdge);
+  const [edgePath, labelX, labelY] = isFlowchart
+    ? getSmoothStepPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY,
+        targetPosition,
+        borderRadius: 14,
+      })
+    : getBezierPath({
+        sourceX,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY,
+        targetPosition,
+      });
 
   const isHighlighted = Boolean(data?.isHighlighted);
   const isDimmed = Boolean(data?.isDimmed);
   const isManual = data?.edgeKind === 'manual_io_flow';
+  const isUtilization = data?.edgeKind === 'utilization';
 
-  const strokeColor = isManual
-    ? isHighlighted
-      ? '#c084fc'
-      : '#a855f7'
-    : isHighlighted
-      ? data?.edgeKind === 'utilization'
-        ? data.categoryColor
-        : 'var(--primary, #22c55e)'
-      : data?.categoryColor || 'var(--chart-1, #38bdf8)';
+  const strokeColor = isHighlighted
+    ? isUtilization
+      ? data?.categoryColor || 'var(--primary, #22c55e)'
+      : '#22c55e'
+    : isManual
+      ? '#3b82f6'
+      : data?.categoryColor || '#38bdf8';
 
-  const markerEnd = isManual
-    ? isHighlighted
-      ? 'url(#tfArrowManualActive)'
-      : 'url(#tfArrowManual)'
-    : isHighlighted
-      ? 'url(#tfArrowActive)'
+  const markerEnd = isHighlighted
+    ? 'url(#tfArrowActive)'
+    : isManual
+      ? 'url(#tfArrowManual)'
       : 'url(#tfArrowDefault)';
 
   const maxLen = isManual ? 34 : 26;
@@ -52,35 +66,50 @@ export function AnimatedFlowEdge({
       ? `${data.label.slice(0, maxLen - 2)}…`
       : data?.label || '';
 
+  const canDeleteManual = Boolean(isManual && data?.manualLinkId && data?.onDeleteManualLink);
+  const canDeleteAuto = Boolean(
+    !isManual &&
+      !isUtilization &&
+      !isFlowchart &&
+      data?.autoLinkItemId &&
+      data?.sourceProcessId &&
+      data?.targetProcessId &&
+      data?.onRequestDeleteAutoLink,
+  );
+
   return (
     <>
       <BaseEdge
         id={id}
         path={edgePath}
         markerEnd={markerEnd}
+        interactionWidth={18}
+        className={isManual ? 'tf-edge-dashed-moving' : undefined}
         style={{
           stroke: strokeColor,
-          strokeWidth: isHighlighted ? 2.5 : isManual ? 1.9 : 1.5,
-          strokeDasharray: isManual ? '6 4' : undefined,
-          opacity: isDimmed ? 0.14 : isHighlighted ? 0.96 : isManual ? 0.85 : 0.62,
+          strokeWidth: isHighlighted ? (isFlowchart ? 3.4 : 3.1) : isFlowchart ? 2.4 : isManual ? 2.1 : 1.7,
+          strokeDasharray: isManual ? '7 5' : undefined,
+          opacity: isDimmed ? 0.14 : isHighlighted ? 1 : isManual ? 0.92 : isFlowchart ? 0.85 : 0.72,
+          filter:
+            isHighlighted && !isDimmed
+              ? `drop-shadow(0 0 5px ${isUtilization ? 'rgba(56, 189, 248, 0.65)' : 'rgba(34, 197, 94, 0.75)'})`
+              : undefined,
           transition: 'stroke 0.15s ease, opacity 0.15s ease, stroke-width 0.15s ease',
         }}
       />
 
+      {data?.flowchartTooltip && <title>{data.flowchartTooltip}</title>}
+
       {isHighlighted &&
         !isDimmed &&
         Array.from({ length: PARTICLE_COUNT }).map((_, index) => (
-          <ellipse
+          <circle
             key={`${id}-p-${index}`}
-            rx="4.8"
-            ry="1.5"
-            fill={
-              isManual
-                ? '#c084fc'
-                : data?.edgeKind === 'utilization'
-                  ? data.categoryColor
-                  : 'url(#tfParticleGradient)'
-            }
+            r={isFlowchart ? 4 : 3.4}
+            fill={isUtilization ? data?.categoryColor || '#4ade80' : '#86efac'}
+            stroke={isUtilization ? 'none' : '#22c55e'}
+            strokeWidth={1.2}
+            style={{ pointerEvents: 'none' }}
           >
             <animateMotion
               begin={`${-index * (PARTICLE_DURATION_SEC / PARTICLE_COUNT)}s`}
@@ -88,21 +117,21 @@ export function AnimatedFlowEdge({
               repeatCount="indefinite"
               rotate="auto"
               path={edgePath}
-              calcMode="spline"
-              keySplines="0.42, 0, 0.58, 1.0"
             />
-          </ellipse>
+          </circle>
         ))}
 
-      {truncatedLabel && !isDimmed && (
+      {truncatedLabel && !isDimmed && !isFlowchart && (
         <EdgeLabelRenderer>
           <div
-            className="nodrag nopan"
+            className="nodrag nopan tf-edge-pill"
             title={data?.label}
+            onMouseEnter={() => data?.onHoverEdge?.(id)}
+            onMouseLeave={() => data?.onHoverEdge?.(null)}
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-              pointerEvents: isManual && data?.manualLinkId ? 'all' : 'none',
+              pointerEvents: 'all',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 5,
@@ -110,36 +139,49 @@ export function AnimatedFlowEdge({
               fontWeight: isHighlighted || isManual ? 600 : 500,
               padding: '2px 8px',
               borderRadius: '999px',
-              background: isManual
-                ? 'color-mix(in srgb, #a855f7 18%, var(--card, #161b24))'
-                : 'var(--card, #161b24)',
+              background: isHighlighted
+                ? 'color-mix(in srgb, #22c55e 18%, var(--card, #161b24))'
+                : isManual
+                  ? 'color-mix(in srgb, #3b82f6 18%, var(--card, #161b24))'
+                  : 'var(--card, #161b24)',
               border: `1px solid ${isHighlighted || isManual ? strokeColor : 'var(--border, #2c3547)'}`,
               color: 'var(--foreground, #e6edf3)',
               whiteSpace: 'nowrap',
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+              boxShadow: isHighlighted
+                ? '0 0 12px rgba(34, 197, 94, 0.35), 0 2px 8px rgba(0, 0, 0, 0.3)'
+                : '0 2px 8px rgba(0, 0, 0, 0.25)',
+              cursor: 'default',
             }}
           >
             <span>{truncatedLabel}</span>
-            {isManual && data?.manualLinkId && data?.onDeleteManualLink && (
+            {canDeleteManual && (
               <button
                 type="button"
+                className="tf-edge-del-btn tf-edge-del-manual"
                 title="Remove manual relationship"
+                aria-label={`Remove manual link ${data?.label}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  data.onDeleteManualLink?.(data.manualLinkId!);
+                  data?.onDeleteManualLink?.(data.manualLinkId!);
                 }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 16,
-                  height: 16,
-                  padding: 0,
-                  border: 'none',
-                  borderRadius: 99,
-                  background: 'rgba(168, 85, 247, 0.28)',
-                  color: '#f3e8ff',
-                  cursor: 'pointer',
+              >
+                <X size={10} />
+              </button>
+            )}
+            {canDeleteAuto && (
+              <button
+                type="button"
+                className="tf-edge-del-btn tf-edge-del-auto"
+                title="Remove auto-linked connection (confirmation required)"
+                aria-label={`Remove auto-linked connection ${data?.label}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  data?.onRequestDeleteAutoLink?.({
+                    sourceProcessId: data.sourceProcessId!,
+                    targetProcessId: data.targetProcessId!,
+                    itemId: data.autoLinkItemId!,
+                    itemName: data.label,
+                  });
                 }}
               >
                 <X size={10} />
@@ -161,10 +203,6 @@ export function FlowSvgDefs() {
       style={{ position: 'absolute', width: 0, height: 0, pointerEvents: 'none' }}
     >
       <defs>
-        <radialGradient id="tfParticleGradient" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
-          <stop offset="0%" stopColor="var(--primary, #22c55e)" stopOpacity="1" />
-          <stop offset="100%" stopColor="var(--primary, #22c55e)" stopOpacity="0.25" />
-        </radialGradient>
         <marker
           id="tfArrowDefault"
           viewBox="0 0 10 10"
@@ -174,7 +212,7 @@ export function FlowSvgDefs() {
           markerHeight="6.5"
           orient="auto-start-reverse"
         >
-          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--chart-1, #38bdf8)" opacity="0.72" />
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#38bdf8" opacity="0.88" />
         </marker>
         <marker
           id="tfArrowActive"
@@ -185,7 +223,7 @@ export function FlowSvgDefs() {
           markerHeight="7"
           orient="auto-start-reverse"
         >
-          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--primary, #22c55e)" />
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#22c55e" />
         </marker>
         <marker
           id="tfArrowManual"
@@ -196,18 +234,7 @@ export function FlowSvgDefs() {
           markerHeight="6.5"
           orient="auto-start-reverse"
         >
-          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#a855f7" opacity="0.88" />
-        </marker>
-        <marker
-          id="tfArrowManualActive"
-          viewBox="0 0 10 10"
-          refX="8.5"
-          refY="5"
-          markerWidth="7"
-          markerHeight="7"
-          orient="auto-start-reverse"
-        >
-          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#c084fc" />
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#3b82f6" opacity="0.95" />
         </marker>
       </defs>
     </svg>

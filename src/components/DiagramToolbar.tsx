@@ -1,13 +1,15 @@
 import { useReactFlow, useStore } from '@xyflow/react';
-import { Cable, Flame, Maximize, Minus, Plus, Sparkles } from 'lucide-react';
+import { Cable, Flame, GitBranch, Maximize, Minus, Plus, Sparkles } from 'lucide-react';
 import type { NodeShowMode, WorkspaceMode } from '../types/turtle';
 
 interface DiagramToolbarProps {
   mode: WorkspaceMode;
   showMode: NodeShowMode;
+  shellFlowchartMode: boolean;
   heatmapEnabled: boolean;
   connectorMode: boolean;
   onChangeShowMode: (mode: NodeShowMode) => void;
+  onToggleShellFlowchartMode: () => void;
   onToggleHeatmap: () => void;
   onToggleConnector: () => void;
   onTidyUp: () => void;
@@ -16,9 +18,11 @@ interface DiagramToolbarProps {
 export function DiagramToolbar({
   mode,
   showMode,
+  shellFlowchartMode,
   heatmapEnabled,
   connectorMode,
   onChangeShowMode,
+  onToggleShellFlowchartMode,
   onToggleHeatmap,
   onToggleConnector,
   onTidyUp,
@@ -124,6 +128,23 @@ export function DiagramToolbar({
               <option value="FULL_TURTLE">Full Turtle Legs</option>
               <option value="SHELL_ONLY">Shell Only (Compact)</option>
             </select>
+            {showMode === 'SHELL_ONLY' && (
+              <button
+                type="button"
+                className={`tf-btn ${shellFlowchartMode ? 'tf-btn-flowchart-active' : ''}`}
+                style={{ padding: '4px 8px' }}
+                aria-pressed={shellFlowchartMode}
+                title={
+                  shellFlowchartMode
+                    ? 'Traditional Flowchart ON: showing main flows between stages (click for individual connections)'
+                    : 'Traditional Flowchart OFF: showing individual connections (click for main flowchart view)'
+                }
+                onClick={onToggleShellFlowchartMode}
+              >
+                <GitBranch size={13} />
+                <span>Flowchart</span>
+              </button>
+            )}
           </div>
         </>
       )}

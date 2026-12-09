@@ -73,13 +73,21 @@ export type NodeShowMode = 'IO_HANDLES' | 'FULL_TURTLE' | 'SHELL_ONLY';
 export type UtilCategoryFilter = 'all' | CatalogCategory;
 export type UtilSortMode = 'most_used' | 'least_used' | 'alpha';
 
+export interface AutoLinkDeleteDraft {
+  sourceProcessId: string;
+  targetProcessId: string;
+  itemId: string;
+  itemName: string;
+}
+
 export type ActiveModal =
   | { kind: 'none' }
   | { kind: 'new_process'; prelinkOutputId?: string }
   | { kind: 'new_project' }
   | { kind: 'registry'; category: CatalogCategory }
   | { kind: 'audit' }
-  | { kind: 'rename_system' };
+  | { kind: 'rename_system' }
+  | { kind: 'confirm_delete_autolink'; draft: AutoLinkDeleteDraft };
 
 export interface CategoryMeta {
   key: CatalogCategory;
@@ -213,6 +221,7 @@ export interface ProcessNodeData extends Record<string, unknown> {
   process: ProcessStep;
   catalogMap: Record<string, CatalogItem>;
   showMode: NodeShowMode;
+  shellFlowchartMode?: boolean;
   utilizationMode?: boolean;
   matchedCount?: number;
   isActiveHighlighted: boolean;
@@ -249,7 +258,14 @@ export interface AnimatedEdgeData extends Record<string, unknown> {
   isDimmed: boolean;
   edgeKind: 'io_flow' | 'manual_io_flow' | 'utilization';
   manualLinkId?: string;
+  sourceProcessId?: string;
+  targetProcessId?: string;
+  autoLinkItemId?: string;
+  isFlowchartEdge?: boolean;
+  flowchartTooltip?: string;
   onDeleteManualLink?: (manualLinkId: string) => void;
+  onRequestDeleteAutoLink?: (draft: AutoLinkDeleteDraft) => void;
+  onHoverEdge?: (edgeId: string | null) => void;
 }
 
 export interface NewProcessDraft {

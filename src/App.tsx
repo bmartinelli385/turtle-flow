@@ -42,6 +42,7 @@ import {
   fieldToCategory,
   nonIoCategoryToField,
   type ActiveModal,
+  type AutoLinkDeleteDraft,
   type CatalogCategory,
   type ConnectorDraft,
   type FlowViewMode,
@@ -177,6 +178,7 @@ export function App() {
   const [flowView, setFlowView] = useState<FlowViewMode>('canvas');
   const [utilView, setUtilView] = useState<UtilizationViewMode>('graph');
   const [showMode, setShowMode] = useState<NodeShowMode>('IO_HANDLES');
+  const [shellFlowchartMode, setShellFlowchartMode] = useState(true);
   const [heatmapEnabled, setHeatmapEnabled] = useState(false);
   const [connectorMode, setConnectorMode] = useState(false);
   const [connectorModalOpen, setConnectorModalOpen] = useState(false);
@@ -623,8 +625,84 @@ export function App() {
       }));
       notify('Removed manual relationship');
     },
-    [notify],
+    [notify, setSystem],
   );
+
+  const handleRequestDeleteAutoLink = useCallback((draft: AutoLinkDeleteDraft) => {
+    setModal({ kind: 'confirm_delete_autolink', draft });
+  }, []);
+
+  const handleConfirmDeleteAutoLink = useCallback(
+    (draft: AutoLinkDeleteDraft, side: 'target_input' | 'source_output' | 'both') => {
+      setSystem((prev) => {
+        const srcProc = prev.processes.find((p) => p.id === draft.sourceProcessId);
+        const dstProc = prev.processes.find((p) => p.id === draft.targetProcessId);
+
+        const nextProcesses = prev.processes.map((proc) => {
+          if (side === 'target_input' && proc.id === draft.targetProcessId) {
+            return { ...proc, inputs: proc.inputs.filter((id) => id !== draft.itemId) };
+          }
+          if (side === 'source_output' && proc.id === draft.sourceProcessId) {
+            return { ...proc, outputs: proc.outputs.filter((id) => id !== draft.itemId) };
+          }
+          if (side === 'both') {
+            if (proc.id === draft.targetProcessId) {
+              return { ...proc, inputs: proc.inputs.filter((id) => id !== draft.itemId) };
+            }
+            if (proc.id === draft.sourceProcessId) {
+              return { ...proc, outputs: proc.outputs.filter((id) => id !== draft.itemId) };
+            }
+          }
+          return proc;
+        });
+
+        const nextManualLinks = (prev.manualLinks ?? []).filter((link) => {
+          if (
+            (side === 'target_input' || side === 'both') &&
+            link.targetProcessId === draft.targetProcessId &&
+            link.targetInputId === draft.itemId
+          ) {
+            return false;
+          }
+          if (
+            (side === 'source_output' || side === 'both') &&
+            link.sourceProcessId === draft.sourceProcessId &&
+            link.sourceOutputId === draft.itemId
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+        if (side === 'target_input') {
+          notify(`Removed "${draft.itemName}" input from ${dstProc?.code ?? 'target'}`);
+        } else if (side === 'source_output') {
+          notify(`Removed "${draft.itemName}" output from ${srcProc?.code ?? 'source'}`);
+        } else {
+          notify(`Removed "${draft.itemName}" auto-link`);
+        }
+
+        return {
+          ...prev,
+          processes: nextProcesses,
+          manualLinks: nextManualLinks,
+        };
+      });
+    },
+    [notify, setSystem],
+  );
+
+  const toggleShellFlowchartMode = useCallback(() => {
+    setShellFlowchartMode((prev) => {
+      const next = !prev;
+      notify(
+        next
+          ? 'Flowchart mode ON — showing main flows between stages'
+          : 'Flowchart mode OFF — showing individual I/O connections',
+      );
+      return next;
+    });
+  }, [notify]);
 
   const handleToggleMatrixAssignment = useCallback(
     (processId: string, itemId: string) => {
@@ -1380,6 +1458,7 @@ export function App() {
                 system={system}
                 mode={mode}
                 showMode={showMode}
+                shellFlowchartMode={shellFlowchartMode}
                 heatmapEnabled={heatmapEnabled}
                 connectorMode={connectorMode}
                 selectedProcessId={selectedProcess?.id ?? null}
@@ -1390,10 +1469,12 @@ export function App() {
                 onSaveFlowViewport={saveFlowViewport}
                 onSaveFlowPositions={saveFlowPositions}
                 onChangeShowMode={setShowMode}
+                onToggleShellFlowchartMode={toggleShellFlowchartMode}
                 onToggleHeatmap={toggleHeatmap}
                 onToggleConnector={toggleConnectorMode}
                 onOpenConnectorModal={handleOpenConnectorModal}
                 onDeleteManualLink={handleDeleteManualLink}
+                onRequestDeleteAutoLink={handleRequestDeleteAutoLink}
                 onSelectProcess={(id) => {
                   setSelectedProcessId(id);
                   setInspectorOpen(true);
@@ -1514,6 +1595,7 @@ export function App() {
         }}
         onSwitchRegistryCategory={(category) => setModal({ kind: 'registry', category })}
         onRenameSystem={(name) => setSystem((prev) => ({ ...prev, systemName: name }))}
+        onConfirmDeleteAutoLink={handleConfirmDeleteAutoLink}
         onNotify={notify}
       />
 

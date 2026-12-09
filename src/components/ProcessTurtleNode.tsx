@@ -10,6 +10,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
     process,
     catalogMap,
     showMode,
+    shellFlowchartMode,
     isActiveHighlighted,
     isHighlighted,
     isDimmed,
@@ -27,8 +28,14 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
     onJumpUtilization,
   } = data;
 
-  const sizeClass =
-    showMode === 'SHELL_ONLY' ? 'compact' : showMode === 'FULL_TURTLE' ? 'wide' : '';
+  const isFlowchart = Boolean(showMode === 'SHELL_ONLY' && shellFlowchartMode && !utilizationMode);
+  const sizeClass = isFlowchart
+    ? 'flowchart'
+    : showMode === 'SHELL_ONLY'
+      ? 'compact'
+      : showMode === 'FULL_TURTLE'
+        ? 'wide'
+        : '';
   const stateClass = isActiveHighlighted
     ? 'active'
     : isHighlighted
@@ -73,18 +80,24 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
         type="target"
         position={Position.Left}
         className="tf-handle"
-        style={{ top: 44, opacity: showMode === 'SHELL_ONLY' || utilizationMode ? 1 : 0 }}
+        style={{
+          top: showMode === 'SHELL_ONLY' ? '50%' : 52,
+          opacity: showMode === 'SHELL_ONLY' || utilizationMode ? 1 : 0,
+        }}
       />
       <Handle
         id="shell-out"
         type="source"
         position={Position.Right}
         className="tf-handle tf-handle-out"
-        style={{ top: 44, opacity: showMode === 'SHELL_ONLY' && !utilizationMode ? 1 : 0 }}
+        style={{
+          top: showMode === 'SHELL_ONLY' ? '50%' : 52,
+          opacity: showMode === 'SHELL_ONLY' && !utilizationMode ? 1 : 0,
+        }}
       />
 
       <div className="tf-node-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
           <span className="tf-node-code">{process.code}</span>
           <span className="tf-node-badge">{process.systemType}</span>
         </div>
@@ -114,96 +127,115 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
               onOpenTurtle(process.id);
             }}
           >
-            <Maximize2 size={13} />
+            <Maximize2 size={14} />
           </button>
         </div>
       </div>
 
-      <div className="tf-node-title">{process.name}</div>
+      <div className={`tf-node-title ${isFlowchart ? 'tf-node-title-flowchart' : ''}`}>
+        {process.name}
+      </div>
 
-      <div className="tf-node-meta">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <Layers size={12} />
-          {process.activities.length} steps
-        </span>
-
-        {utilizationMode ? (
+      {isFlowchart ? (
+        <div className="tf-node-flowchart-sub">
           <span
             style={{
-              fontWeight: 600,
-              color:
-                (matchedCount ?? 0) > 0
-                  ? 'var(--primary, #22c55e)'
-                  : 'var(--muted-foreground, #8b949e)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             }}
           >
-            {(matchedCount ?? 0) > 0
-              ? `${matchedCount} connection${(matchedCount ?? 0) > 1 ? 's' : ''}`
-              : 'Not used'}
+            {process.owner || `${process.activities.length} steps`}
           </span>
-        ) : (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span title="Resources" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 99,
-                  background: CATEGORY_META.resource.colorExpr,
-                }}
-              />
-              {process.resources.length}
-            </span>
-            <span title="People" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 99,
-                  background: CATEGORY_META.people.colorExpr,
-                }}
-              />
-              {process.people.length}
-            </span>
-            <span title="Methods" style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 99,
-                  background: CATEGORY_META.method.colorExpr,
-                }}
-              />
-              {process.methods.length}
-            </span>
+        </div>
+      ) : (
+        <div className="tf-node-meta">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <Layers size={13} />
+            {process.activities.length} steps
+          </span>
+
+          {utilizationMode ? (
             <span
-              title="Criteria / Measures"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+              style={{
+                fontWeight: 600,
+                color:
+                  (matchedCount ?? 0) > 0
+                    ? 'var(--primary, #22c55e)'
+                    : 'var(--muted-foreground, #8b949e)',
+              }}
             >
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 99,
-                  background: CATEGORY_META.criteria.colorExpr,
-                }}
-              />
-              {process.criteria.length}
+              {(matchedCount ?? 0) > 0
+                ? `${matchedCount} connection${(matchedCount ?? 0) > 1 ? 's' : ''}`
+                : 'Not used'}
             </span>
-          </span>
-        )}
-      </div>
+          ) : (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+              <span title="Resources" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 99,
+                    background: CATEGORY_META.resource.colorExpr,
+                  }}
+                />
+                {process.resources.length}
+              </span>
+              <span title="People" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 99,
+                    background: CATEGORY_META.people.colorExpr,
+                  }}
+                />
+                {process.people.length}
+              </span>
+              <span title="Methods" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 99,
+                    background: CATEGORY_META.method.colorExpr,
+                  }}
+                />
+                {process.methods.length}
+              </span>
+              <span
+                title="Criteria / Measures"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 99,
+                    background: CATEGORY_META.criteria.colorExpr,
+                  }}
+                />
+                {process.criteria.length}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
 
       {showMode !== 'SHELL_ONLY' && !utilizationMode && (
         <>
-          <div className="tf-node-section">
-            <div className="tf-node-section-title">
-              <span style={{ color: CATEGORY_META.io.colorExpr }}>Inputs</span>
-              <span>{process.inputs.length}</span>
+          <div className="tf-node-section tf-node-section-inputs">
+            <div className="tf-node-section-title tf-node-section-title-in">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#38bdf8' }}>
+                <span className="tf-io-section-dot" style={{ background: '#38bdf8' }} />
+                <span>Inputs</span>
+              </span>
+              <span className="tf-io-count-pill tf-io-count-in">{process.inputs.length}</span>
             </div>
             {process.inputs.length === 0 ? (
               <div
-                className="tf-io-row"
+                className="tf-io-row tf-io-row-in"
                 style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}
               >
                 No inputs assigned
@@ -216,7 +248,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                   <div
                     key={itemId}
                     data-input-id={itemId}
-                    className={`tf-io-row ${canPickInputHere ? 'connect-target nodrag' : ''}`}
+                    className={`tf-io-row tf-io-row-in ${canPickInputHere ? 'connect-target nodrag' : ''}`}
                     title={
                       canPickInputHere
                         ? `Click to connect into input "${item.name}"`
@@ -239,12 +271,22 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                     />
                     <span
                       style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        minWidth: 0,
                       }}
                     >
-                      {item.name}
+                      <span className="tf-io-row-pip tf-io-row-pip-in" />
+                      <span
+                        style={{
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {item.name}
+                      </span>
                     </span>
                   </div>
                 );
@@ -253,7 +295,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
 
             <div
               data-input-new="true"
-              className={`tf-io-row tf-io-add-row nodrag ${canPickInputHere ? 'connect-target' : ''}`}
+              className={`tf-io-row tf-io-row-in tf-io-add-row nodrag ${canPickInputHere ? 'connect-target' : ''}`}
               title={
                 canPickInputHere
                   ? 'Click to create a new Input here and connect'
@@ -270,23 +312,26 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 position={Position.Left}
                 className="tf-handle-add"
               >
-                <Plus size={9} strokeWidth={3} style={{ pointerEvents: 'none' }} />
+                <Plus size={11} strokeWidth={3} style={{ pointerEvents: 'none' }} />
               </Handle>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Plus size={11} />
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <Plus size={12} />
                 <span>Add / connect input</span>
               </span>
             </div>
           </div>
 
-          <div className="tf-node-section">
-            <div className="tf-node-section-title">
-              <span style={{ color: OUTPUT_COLOR }}>Outputs</span>
-              <span>{process.outputs.length}</span>
+          <div className="tf-node-section tf-node-section-outputs">
+            <div className="tf-node-section-title tf-node-section-title-out">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: OUTPUT_COLOR }}>
+                <span className="tf-io-section-dot" style={{ background: OUTPUT_COLOR }} />
+                <span>Outputs</span>
+              </span>
+              <span className="tf-io-count-pill tf-io-count-out">{process.outputs.length}</span>
             </div>
             {process.outputs.length === 0 ? (
               <div
-                className="tf-io-row"
+                className="tf-io-row tf-io-row-out"
                 style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}
               >
                 No outputs assigned
@@ -304,7 +349,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 return (
                   <div
                     key={itemId}
-                    className={`tf-io-row ${connectorMode ? 'connect-source nodrag' : ''} ${isSelectedSource ? 'connect-selected' : ''}`}
+                    className={`tf-io-row tf-io-row-out ${connectorMode ? 'connect-source nodrag' : ''} ${isSelectedSource ? 'connect-selected' : ''}`}
                     title={
                       connectorMode
                         ? `Click to run connector from "${item.name}"`
@@ -328,7 +373,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                     >
                       {item.name}
                     </span>
-                    <ArrowRight size={12} style={{ color: OUTPUT_COLOR, flexShrink: 0 }} />
+                    <ArrowRight size={13} style={{ color: OUTPUT_COLOR, flexShrink: 0 }} />
                     <Handle
                       id={outputHandleId(itemId)}
                       type="source"
@@ -341,15 +386,15 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
             )}
 
             <div
-              className={`tf-io-row tf-io-add-row tf-io-add-out nodrag connect-source ${Boolean(connectorSource?.processId === process.id && connectorSource?.createNewOutput) ? 'connect-selected' : ''}`}
+              className={`tf-io-row tf-io-row-out tf-io-add-row tf-io-add-out nodrag connect-source ${Boolean(connectorSource?.processId === process.id && connectorSource?.createNewOutput) ? 'connect-selected' : ''}`}
               title="Click or drag + handle to run a connector to the target process, then name the Output & Input"
               onClick={(e) => {
                 e.stopPropagation();
                 onConnectorPickNewOutput?.(process.id);
               }}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Plus size={11} />
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <Plus size={12} />
                 <span>Add / connect output</span>
               </span>
               <Handle
@@ -358,7 +403,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 position={Position.Right}
                 className="tf-handle-add tf-handle-add-out"
               >
-                <Plus size={9} strokeWidth={3} style={{ pointerEvents: 'none' }} />
+                <Plus size={11} strokeWidth={3} style={{ pointerEvents: 'none' }} />
               </Handle>
             </div>
           </div>

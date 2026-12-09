@@ -17,17 +17,17 @@ export async function layoutWithElk(nodes: TurtleNode[], edges: TurtleEdge[]): P
     layoutOptions: {
       'elk.algorithm': 'layered',
       'elk.direction': 'RIGHT',
-      'elk.layered.spacing.baseValue': '44',
-      'elk.spacing.componentComponent': '72',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '140',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '64',
+      'elk.layered.spacing.baseValue': '52',
+      'elk.spacing.componentComponent': '84',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '164',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '72',
       'elk.layered.considerModelOrder.strategy': 'PREFER_EDGES',
       'elk.layered.mergeEdges': 'true',
     },
     children: visibleNodes.map((node) => ({
       id: node.id,
-      width: node.measured?.width ?? 280,
-      height: node.measured?.height ?? 160,
+      width: node.measured?.width ?? 342,
+      height: node.measured?.height ?? 180,
     })),
     edges: visibleEdges.map((edge) => ({
       id: edge.id,

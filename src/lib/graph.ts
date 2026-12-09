@@ -4,6 +4,7 @@ import {
   CATEGORY_META,
   nonIoCategoryToField,
   type AnimatedEdgeData,
+  type AutoLinkDeleteDraft,
   type CatalogItem,
   type CatalogUsage,
   type NodeShowMode,
@@ -131,15 +132,19 @@ export function getCatalogUsage(system: ProcessSystem, itemId: string): CatalogU
   };
 }
 
-export function estimateProcessNodeSize(process: ProcessStep, showMode: NodeShowMode): { width: number; height: number } {
+export function estimateProcessNodeSize(
+  process: ProcessStep,
+  showMode: NodeShowMode,
+  shellFlowchartMode = true,
+): { width: number; height: number } {
   if (showMode === 'SHELL_ONLY') {
-    return { width: 256, height: 102 };
+    return shellFlowchartMode ? { width: 280, height: 112 } : { width: 300, height: 120 };
   }
 
   // +2 rows for the inline "+ Add / Connect" input & output handles
   const ioRows = Math.max(1, process.inputs.length) + Math.max(1, process.outputs.length) + 2;
   if (showMode === 'IO_HANDLES') {
-    return { width: 288, height: 112 + ioRows * 28 };
+    return { width: 342, height: 132 + ioRows * 34 };
   }
 
   const legItems =
@@ -149,8 +154,8 @@ export function estimateProcessNodeSize(process: ProcessStep, showMode: NodeShow
     Math.min(4, process.criteria.length);
 
   return {
-    width: 312,
-    height: 184 + ioRows * 28 + Math.ceil(legItems / 2) * 26,
+    width: 382,
+    height: 210 + ioRows * 34 + Math.ceil(legItems / 2) * 30,
   };
 }
 
@@ -162,34 +167,38 @@ export interface NodeCallbacks {
   onConnectorPickNewOutput?: (processId: string) => void;
   onConnectorPickNewInput?: (processId: string) => void;
   onDeleteManualLink?: (manualLinkId: string) => void;
+  onRequestDeleteAutoLink?: (draft: AutoLinkDeleteDraft) => void;
+  onHoverEdge?: (edgeId: string | null) => void;
 }
 
-const MANUAL_LINK_COLOR = '#a855f7';
+export const MANUAL_LINK_COLOR = '#3b82f6';
 
 export function buildFlowGraph(
   system: ProcessSystem,
   showMode: NodeShowMode,
   callbacks: NodeCallbacks,
   heatmapEnabled = false,
+  shellFlowchartMode = true,
 ): { nodes: TurtleNode[]; edges: TurtleEdge[] } {
   const { catalogMap, links } = analyzeSystem(system);
   const heatmap = computeSystemHeatmap(system);
 
   const nodes: TurtleNode[] = system.processes.map((process, index) => {
-    const measured = estimateProcessNodeSize(process, showMode);
+    const measured = estimateProcessNodeSize(process, showMode, shellFlowchartMode);
     return {
       id: process.id,
       type: 'processTurtle',
       hidden: Boolean(process.hidden),
       position: {
-        x: 40 + (index % 3) * 360,
-        y: 40 + Math.floor(index / 3) * 260,
+        x: 40 + (index % 3) * 420,
+        y: 40 + Math.floor(index / 3) * 300,
       },
       measured,
       data: {
         process,
         catalogMap,
         showMode,
+        shellFlowchartMode,
         isActiveHighlighted: false,
         isHighlighted: false,
         isDimmed: false,
@@ -208,51 +217,73 @@ export function buildFlowGraph(
   });
 
   const edges: TurtleEdge[] = [];
-  if (showMode === 'SHELL_ONLY') {
+  if (showMode === 'SHELL_ONLY' && shellFlowchartMode) {
+    // Traditional Flowchart Mode: aggregate all links between two stages into a single main flow arrow
     const grouped = new Map<
       string,
-      { src: string; dst: string; items: CatalogItem[]; hasManual: boolean; singleManualId?: string }
+      {
+        src: string;
+        dst: string;
+        items: CatalogItem[];
+        flowLabels: string[];
+        hasAuto: boolean;
+        hasManual: boolean;
+      }
     >();
+
     for (const link of links) {
       const key = `${link.sourceProcessId}__${link.targetProcessId}`;
       const existing = grouped.get(key) ?? {
         src: link.sourceProcessId,
         dst: link.targetProcessId,
         items: [],
+        flowLabels: [],
+        hasAuto: false,
         hasManual: false,
       };
       if (!existing.items.some((i) => i.id === link.item.id)) {
         existing.items.push(link.item);
       }
+      const desc =
+        link.manual && link.targetItem && link.item.name !== link.targetItem.name
+          ? `${link.item.name} → ${link.targetItem.name}`
+          : link.item.name;
+      if (!existing.flowLabels.includes(desc)) {
+        existing.flowLabels.push(desc);
+      }
       if (link.manual) {
         existing.hasManual = true;
-        existing.singleManualId = existing.singleManualId ? undefined : link.manualLinkId;
+      } else {
+        existing.hasAuto = true;
       }
       grouped.set(key, existing);
     }
 
     for (const [key, group] of grouped.entries()) {
-      const onlyManual = group.hasManual && links.filter((l) => `${l.sourceProcessId}__${l.targetProcessId}` === key).every((l) => l.manual);
+      const onlyManual = group.hasManual && !group.hasAuto;
       edges.push({
-        id: `flow-grp::${key}`,
+        id: `flow-main::${key}`,
         type: 'animatedFlow',
         source: group.src,
         target: group.dst,
         sourceHandle: 'shell-out',
         targetHandle: 'shell-in',
+        zIndex: 0,
         data: {
-          label: group.items.length === 1 ? group.items[0].name : `${group.items.length} I/O links`,
+          label: '',
+          flowchartTooltip: `${group.flowLabels.length} flow${group.flowLabels.length === 1 ? '' : 's'}: ${group.flowLabels.join(', ')}`,
           items: group.items,
           categoryColor: onlyManual ? MANUAL_LINK_COLOR : CATEGORY_META.io.colorExpr,
           isHighlighted: false,
           isDimmed: false,
           edgeKind: onlyManual ? 'manual_io_flow' : 'io_flow',
-          manualLinkId: onlyManual ? group.singleManualId : undefined,
-          onDeleteManualLink: callbacks.onDeleteManualLink,
+          isFlowchartEdge: true,
+          onHoverEdge: callbacks.onHoverEdge,
         },
       });
     }
   } else {
+    const useShellHandles = showMode === 'SHELL_ONLY';
     for (const link of links) {
       if (link.manual && link.targetItem) {
         const defaultLabel =
@@ -264,8 +295,9 @@ export function buildFlowGraph(
           type: 'animatedFlow',
           source: link.sourceProcessId,
           target: link.targetProcessId,
-          sourceHandle: outputHandleId(link.item.id),
-          targetHandle: inputHandleId(link.targetItem.id),
+          sourceHandle: useShellHandles ? 'shell-out' : outputHandleId(link.item.id),
+          targetHandle: useShellHandles ? 'shell-in' : inputHandleId(link.targetItem.id),
+          zIndex: 0,
           data: {
             label: link.customLabel?.trim() || defaultLabel,
             items: [link.item, link.targetItem],
@@ -275,6 +307,7 @@ export function buildFlowGraph(
             edgeKind: 'manual_io_flow',
             manualLinkId: link.manualLinkId,
             onDeleteManualLink: callbacks.onDeleteManualLink,
+            onHoverEdge: callbacks.onHoverEdge,
           },
         });
       } else {
@@ -283,8 +316,9 @@ export function buildFlowGraph(
           type: 'animatedFlow',
           source: link.sourceProcessId,
           target: link.targetProcessId,
-          sourceHandle: outputHandleId(link.item.id),
-          targetHandle: inputHandleId(link.item.id),
+          sourceHandle: useShellHandles ? 'shell-out' : outputHandleId(link.item.id),
+          targetHandle: useShellHandles ? 'shell-in' : inputHandleId(link.item.id),
+          zIndex: 0,
           data: {
             label: link.item.name,
             items: [link.item],
@@ -292,6 +326,11 @@ export function buildFlowGraph(
             isHighlighted: false,
             isDimmed: false,
             edgeKind: 'io_flow',
+            sourceProcessId: link.sourceProcessId,
+            targetProcessId: link.targetProcessId,
+            autoLinkItemId: link.item.id,
+            onRequestDeleteAutoLink: callbacks.onRequestDeleteAutoLink,
+            onHoverEdge: callbacks.onHoverEdge,
           },
         });
       }
@@ -418,70 +457,18 @@ export function applyHighlightState(
   selectedNodeId: string | null,
   hoveredNodeId: string | null,
   isUtilizationMode: boolean,
+  hoveredEdgeId: string | null = null,
 ): { nodes: TurtleNode[]; edges: TurtleEdge[] } {
   const focusId = hoveredNodeId ?? selectedNodeId;
-
-  if (!focusId) {
-    if (isUtilizationMode) {
-      const hasHubs = nodes.some((n) => n.id.startsWith('hub::'));
-      return {
-        nodes: nodes.map((node) => {
-          if (node.id.startsWith('hub::')) {
-            return {
-              ...node,
-              data: {
-                ...node.data,
-                isActiveHighlighted: true,
-                isHighlighted: true,
-                isDimmed: false,
-              },
-            } as TurtleNode;
-          }
-
-          const matched = Number((node.data as ProcessNodeData).matchedCount ?? 0) > 0;
-          return {
-            ...node,
-            data: {
-              ...node.data,
-              isActiveHighlighted: matched,
-              isHighlighted: matched,
-              isDimmed: hasHubs && !matched,
-            },
-          } as TurtleNode;
-        }),
-        edges: edges.map((edge) => ({
-          ...edge,
-          zIndex: 10,
-          data: edge.data ? { ...edge.data, isHighlighted: true, isDimmed: false } : edge.data,
-        })),
-      };
-    }
-
-    return {
-      nodes: nodes.map(
-        (node) =>
-          ({
-            ...node,
-            data: {
-              ...node.data,
-              isActiveHighlighted: false,
-              isHighlighted: false,
-              isDimmed: false,
-            },
-          }) as TurtleNode,
-      ),
-      edges: edges.map((edge) => ({
-        ...edge,
-        zIndex: 1,
-        data: edge.data ? { ...edge.data, isHighlighted: false, isDimmed: false } : edge.data,
-      })),
-    };
-  }
+  const hoveredEdge = hoveredEdgeId ? edges.find((e) => e.id === hoveredEdgeId) : undefined;
 
   if (!isUtilizationMode) {
     const nextNodes = nodes.map((node) => {
       const isSelected = node.id === selectedNodeId;
-      const isHovered = node.id === hoveredNodeId && !isSelected;
+      const isHoveredEndpoint = Boolean(
+        hoveredEdge && (node.id === hoveredEdge.source || node.id === hoveredEdge.target),
+      );
+      const isHovered = (node.id === hoveredNodeId || isHoveredEndpoint) && !isSelected;
       return {
         ...node,
         data: {
@@ -494,14 +481,16 @@ export function applyHighlightState(
     });
 
     const nextEdges = edges.map((edge) => {
-      const isConnected = edge.source === focusId || edge.target === focusId;
+      const isHighlighted = hoveredEdgeId
+        ? edge.id === hoveredEdgeId
+        : Boolean(focusId && (edge.source === focusId || edge.target === focusId));
       return {
         ...edge,
-        zIndex: isConnected ? 20 : 1,
+        zIndex: 0,
         data: edge.data
           ? {
               ...edge.data,
-              isHighlighted: isConnected,
+              isHighlighted,
               isDimmed: false,
             }
           : edge.data,
@@ -509,6 +498,47 @@ export function applyHighlightState(
     });
 
     return { nodes: nextNodes, edges: nextEdges };
+  }
+
+  if (!focusId) {
+    const hasHubs = nodes.some((n) => n.id.startsWith('hub::'));
+    return {
+      nodes: nodes.map((node) => {
+        if (node.id.startsWith('hub::')) {
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              isActiveHighlighted: true,
+              isHighlighted: true,
+              isDimmed: false,
+            },
+          } as TurtleNode;
+        }
+
+        const matched = Number((node.data as ProcessNodeData).matchedCount ?? 0) > 0;
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            isActiveHighlighted: matched,
+            isHighlighted: matched,
+            isDimmed: hasHubs && !matched,
+          },
+        } as TurtleNode;
+      }),
+      edges: edges.map((edge) => ({
+        ...edge,
+        zIndex: 0,
+        data: edge.data
+          ? {
+              ...edge.data,
+              isHighlighted: hoveredEdgeId ? edge.id === hoveredEdgeId : true,
+              isDimmed: hoveredEdgeId ? edge.id !== hoveredEdgeId : false,
+            }
+          : edge.data,
+      })),
+    };
   }
 
   const connectedNodeIds = new Set<string>([focusId]);
@@ -532,10 +562,12 @@ export function applyHighlightState(
   });
 
   const nextEdges = edges.map((edge) => {
-    const isConnected = edge.source === focusId || edge.target === focusId;
+    const isConnected = hoveredEdgeId
+      ? edge.id === hoveredEdgeId
+      : edge.source === focusId || edge.target === focusId;
     return {
       ...edge,
-      zIndex: isConnected ? 20 : 1,
+      zIndex: 0,
       data: edge.data
         ? {
             ...edge.data,

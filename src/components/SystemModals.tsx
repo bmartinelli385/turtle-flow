@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Copy, FolderPlus, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Copy, FolderPlus, Plus, Trash2, X } from 'lucide-react';
 import { TEMPLATE_CATALOG } from '../data/templates';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
 import {
   CATEGORY_META,
   SYSTEM_TYPES,
   type ActiveModal,
+  type AutoLinkDeleteDraft,
   type CatalogCategory,
   type NewProcessDraft,
   type ProcessSystem,
@@ -23,6 +24,10 @@ interface SystemModalsProps {
   onDeleteCatalogItem: (itemId: string) => void;
   onSwitchRegistryCategory: (category: CatalogCategory) => void;
   onRenameSystem: (name: string) => void;
+  onConfirmDeleteAutoLink: (
+    draft: AutoLinkDeleteDraft,
+    side: 'target_input' | 'source_output' | 'both',
+  ) => void;
   onNotify: (message: string) => void;
 }
 
@@ -37,6 +42,7 @@ export function SystemModals({
   onDeleteCatalogItem,
   onSwitchRegistryCategory,
   onRenameSystem,
+  onConfirmDeleteAutoLink,
   onNotify,
 }: SystemModalsProps) {
   const [code, setCode] = useState('');
@@ -603,6 +609,128 @@ export function SystemModals({
               </button>
               <button type="button" className="tf-btn" onClick={onClose}>
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (modal.kind === 'confirm_delete_autolink') {
+    const { draft } = modal;
+    const srcProc = system.processes.find((p) => p.id === draft.sourceProcessId);
+    const dstProc = system.processes.find((p) => p.id === draft.targetProcessId);
+    const otherConsumers = system.processes.filter(
+      (p) => p.id !== draft.targetProcessId && p.inputs.includes(draft.itemId),
+    );
+
+    return (
+      <div className="tf-overlay" onClick={onClose}>
+        <div
+          className="tf-modal"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="tf-autolink-warn-title"
+          style={{ maxWidth: 490 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="tf-drawer-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+              <span id="tf-autolink-warn-title" style={{ fontWeight: 700, fontSize: 14 }}>
+                Delete Auto-Linked Connection?
+              </span>
+            </div>
+            <button type="button" className="tf-icon-btn" onClick={onClose}>
+              <X size={15} />
+            </button>
+          </div>
+
+          <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 12 }}>
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'color-mix(in srgb, #f59e0b 12%, var(--content, #0f131b))',
+                border: '1px solid color-mix(in srgb, #f59e0b 45%, var(--border, #262e3d))',
+                lineHeight: 1.45,
+                color: 'var(--foreground, #e6edf3)',
+              }}
+            >
+              <strong style={{ color: '#fbbf24' }}>Warning:</strong>{' '}
+              <strong>&ldquo;{draft.itemName}&rdquo;</strong> is automatically linked because{' '}
+              <strong style={{ color: '#4ade80' }}>
+                {srcProc ? `${srcProc.code} (${srcProc.name})` : 'Source process'}
+              </strong>{' '}
+              produces it as an Output and{' '}
+              <strong style={{ color: '#38bdf8' }}>
+                {dstProc ? `${dstProc.code} (${dstProc.name})` : 'Target process'}
+              </strong>{' '}
+              consumes it as an Input.
+              {otherConsumers.length > 0 && (
+                <div style={{ marginTop: 6, color: 'var(--muted-foreground, #8b949e)' }}>
+                  Note: Removing the Output from {srcProc?.code} will also unlink{' '}
+                  {otherConsumers.map((p) => p.code).join(', ')}.
+                </div>
+              )}
+            </div>
+
+            <div style={{ color: 'var(--muted-foreground, #8b949e)', lineHeight: 1.4 }}>
+              Choose how you want to remove this auto-linked connection (you can Undo anytime with{' '}
+              <code>Ctrl/Cmd+Z</code>):
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button
+                type="button"
+                className="tf-btn tf-btn-warn"
+                style={{ justifyContent: 'space-between', padding: '9px 12px' }}
+                onClick={() => {
+                  onConfirmDeleteAutoLink(draft, 'target_input');
+                  onClose();
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <Trash2 size={13} />
+                  <span>
+                    Remove Input from <strong>{dstProc?.code ?? 'Target'}</strong>
+                  </span>
+                </span>
+                <span style={{ fontSize: 11, opacity: 0.85 }}>Recommended</span>
+              </button>
+
+              <button
+                type="button"
+                className="tf-btn"
+                style={{
+                  justifyContent: 'space-between',
+                  padding: '8px 12px',
+                  borderColor: 'color-mix(in srgb, #ef4444 45%, var(--border, #262e3d))',
+                  color: '#fca5a5',
+                }}
+                onClick={() => {
+                  onConfirmDeleteAutoLink(draft, 'source_output');
+                  onClose();
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <Trash2 size={13} />
+                  <span>
+                    Remove Output from <strong>{srcProc?.code ?? 'Source'}</strong>
+                  </span>
+                </span>
+                <span style={{ fontSize: 11, opacity: 0.8 }}>
+                  {otherConsumers.length > 0
+                    ? `Also unlinks ${otherConsumers.length} other`
+                    : 'Unlinks output'}
+                </span>
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+              <button type="button" className="tf-btn" onClick={onClose}>
+                Cancel
               </button>
             </div>
           </div>

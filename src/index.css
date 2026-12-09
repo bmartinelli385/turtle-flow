@@ -328,40 +328,107 @@ textarea {
   display: none;
 }
 
-.react-flow__edge-interaction,
-.react-flow__edge-path {
-  pointer-events: none;
+/* Keep edges cleanly behind nodes so nodes are always clickable while edges remain hoverable in open space */
+.react-flow__edges {
+  z-index: 1 !important;
+}
+
+.react-flow__nodes {
+  z-index: 5 !important;
+}
+
+.react-flow__edgelabel-renderer {
+  z-index: 10 !important;
+}
+
+@keyframes tfDashFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tf-edge-dashed-moving {
+  animation: tfDashFlow 1.05s linear infinite;
+}
+
+.tf-edge-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.tf-edge-del-btn:hover {
+  transform: scale(1.1);
+}
+
+.tf-edge-del-manual {
+  background: rgba(59, 130, 246, 0.3);
+  color: #dbeafe;
+}
+
+.tf-edge-del-manual:hover {
+  background: rgba(239, 68, 68, 0.45);
+  color: #fee2e2;
+}
+
+.tf-edge-del-auto {
+  background: rgba(56, 189, 248, 0.22);
+  color: #bae6fd;
+}
+
+.tf-edge-del-auto:hover {
+  background: rgba(245, 158, 11, 0.45);
+  color: #fef3c7;
 }
 
 .tf-node {
-  width: 286px;
+  width: 342px;
   background: var(--card, #161b24);
-  border: 1px solid var(--border, #2c3547);
-  border-radius: 10px;
-  box-shadow: 0 4px 18px #00000038;
+  border: 1.5px solid var(--border, #2c3547);
+  border-radius: 11px;
+  box-shadow: 0 6px 22px #00000042;
   transition: border-color 0.15s ease, opacity 0.16s ease, box-shadow 0.15s ease;
-  font-size: 12px;
+  font-size: 13px;
   overflow: visible;
 }
 
 .tf-node.compact {
-  width: 262px;
+  width: 300px;
+}
+
+.tf-node.flowchart {
+  width: 280px;
+  border-left: 3.5px solid #38bdf8;
+  border-right: 3.5px solid #4ade80;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
 }
 
 .tf-node.wide {
-  width: 312px;
+  width: 382px;
 }
 
 .tf-node.highlighted {
-  border-color: color-mix(in srgb, var(--primary, #22c55e) 70%, var(--border, #2c3547));
+  border-color: color-mix(in srgb, var(--primary, #22c55e) 75%, var(--border, #2c3547));
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary, #22c55e) 35%, transparent), 0 6px 22px #00000042;
 }
 
 .tf-node.active {
   border-color: var(--primary, #22c55e);
   box-shadow:
-    0 0 0 2.5px color-mix(in srgb, var(--primary, #22c55e) 55%, transparent),
-    0 0 22px color-mix(in srgb, var(--primary, #22c55e) 26%, transparent),
-    0 8px 24px #00000047;
+    0 0 0 2.5px color-mix(in srgb, var(--primary, #22c55e) 58%, transparent),
+    0 0 24px color-mix(in srgb, var(--primary, #22c55e) 28%, transparent),
+    0 8px 26px #0000004d;
 }
 
 .tf-node.active .tf-node-header {
@@ -378,7 +445,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 10px 13px;
   background: var(--secondary, #1d2432);
   border-bottom: 1px solid var(--card-border, #262e3d);
   border-radius: 9px 9px 0 0;
@@ -386,14 +453,14 @@ textarea {
 
 .tf-node-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   color: var(--primary, #22c55e);
 }
 
 .tf-node-badge {
-  font-size: 12px;
-  padding: 1px 6px;
+  font-size: 11px;
+  padding: 2px 7px;
   border-radius: 5px;
   background: var(--content, #10151e);
   color: var(--muted-foreground, #8b949e);
@@ -401,15 +468,31 @@ textarea {
 }
 
 .tf-node-title {
-  padding: 8px 10px 6px;
-  font-size: 13px;
+  padding: 10px 13px 7px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
   color: var(--foreground, #e6edf3);
 }
 
+.tf-node-title-flowchart {
+  padding: 13px 14px 4px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.tf-node-flowchart-sub {
+  padding: 2px 14px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted-foreground, #8b949e);
+}
+
 .tf-node-meta {
-  padding: 0 10px 8px;
+  padding: 0 13px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -419,17 +502,57 @@ textarea {
 
 .tf-node-section {
   border-top: 1px solid var(--card-border, #242c3b);
-  padding: 6px 0;
+  padding: 7px 0;
+}
+
+.tf-node-section-inputs {
+  border-left: 3px solid #38bdf8;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.06) 0%, transparent 48%);
+}
+
+.tf-node-section-outputs {
+  border-right: 3px solid #4ade80;
+  background: linear-gradient(270deg, rgba(74, 222, 128, 0.06) 0%, transparent 48%);
+  border-radius: 0 0 9px 0;
 }
 
 .tf-node-section-title {
-  padding: 2px 10px 4px;
+  padding: 2px 13px 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   color: var(--muted-foreground, #8b949e);
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.tf-io-section-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.tf-io-count-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.tf-io-count-in {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.tf-io-count-out {
+  background: rgba(74, 222, 128, 0.14);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.35);
 }
 
 .tf-io-row {
@@ -437,9 +560,9 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 12px;
+  gap: 8px;
+  padding: 6px 13px;
+  font-size: 13px;
   color: var(--foreground, #e6edf3);
 }
 
@@ -447,15 +570,37 @@ textarea {
   background: color-mix(in srgb, var(--secondary, #1f2735) 65%, transparent);
 }
 
+.tf-io-row-in:hover {
+  background: rgba(56, 189, 248, 0.11);
+}
+
+.tf-io-row-out:hover {
+  background: rgba(74, 222, 128, 0.11);
+}
+
+.tf-io-row-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.tf-io-row-pip-in {
+  background: #38bdf8;
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.65);
+}
+
 .tf-handle {
-  width: 9px !important;
-  height: 9px !important;
-  border: 2px solid var(--card, #161b24) !important;
-  background: var(--chart-1, #38bdf8) !important;
+  width: 13px !important;
+  height: 13px !important;
+  border: 2.5px solid var(--card, #161b24) !important;
+  background: #38bdf8 !important;
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.45);
 }
 
 .tf-handle-out {
-  background: var(--chart-2, #4ade80) !important;
+  background: #4ade80 !important;
+  box-shadow: 0 0 0 1.5px rgba(74, 222, 128, 0.45);
 }
 
 .tf-leg-grid {
@@ -879,15 +1024,38 @@ textarea {
 
 /* Connector tool */
 .tf-btn-connect-active {
-  background: rgba(168, 85, 247, 0.22);
-  border-color: #a855f7;
-  color: #e9d5ff;
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #3b82f6;
+  color: #dbeafe;
   font-weight: 600;
-  box-shadow: 0 0 14px rgba(168, 85, 247, 0.3);
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.32);
 }
 
 .tf-btn-connect-active:hover {
-  background: rgba(168, 85, 247, 0.32);
+  background: rgba(59, 130, 246, 0.32);
+}
+
+.tf-btn-flowchart-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  font-weight: 600;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+}
+
+.tf-btn-flowchart-active:hover {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.tf-btn-warn {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fef3c7;
+  font-weight: 600;
+}
+
+.tf-btn-warn:hover {
+  background: rgba(245, 158, 11, 0.32);
 }
 
 .tf-connector-banner {
@@ -901,15 +1069,15 @@ textarea {
   gap: 10px;
   padding: 7px 12px;
   border-radius: 10px;
-  background: color-mix(in srgb, #a855f7 14%, var(--card, #141922));
-  border: 1px solid #a855f7;
+  background: color-mix(in srgb, #3b82f6 15%, var(--card, #141922));
+  border: 1px solid #3b82f6;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   max-width: calc(100% - 28px);
 }
 
 .tf-node-connect-src {
-  border-color: #c084fc !important;
-  box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.42), 0 8px 24px rgba(168, 85, 247, 0.28) !important;
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45), 0 8px 24px rgba(59, 130, 246, 0.28) !important;
 }
 
 .tf-io-row.connect-source {
@@ -918,24 +1086,24 @@ textarea {
 }
 
 .tf-io-row.connect-source:hover {
-  background: rgba(168, 85, 247, 0.22);
+  background: rgba(59, 130, 246, 0.2);
 }
 
 .tf-io-row.connect-selected {
-  background: rgba(168, 85, 247, 0.3);
-  outline: 1px solid #c084fc;
+  background: rgba(59, 130, 246, 0.3);
+  outline: 1px solid #60a5fa;
   border-radius: 5px;
 }
 
 .tf-io-row.connect-target {
   cursor: pointer;
   border-radius: 5px;
-  background: rgba(56, 189, 248, 0.08);
+  background: rgba(56, 189, 248, 0.09);
 }
 
 .tf-io-row.connect-target:hover {
-  background: rgba(168, 85, 247, 0.26);
-  outline: 1px dashed #c084fc;
+  background: rgba(59, 130, 246, 0.26);
+  outline: 1px dashed #60a5fa;
 }
 
 .tf-choice-card {
@@ -951,8 +1119,8 @@ textarea {
 }
 
 .tf-choice-card.selected {
-  border-color: #a855f7;
-  background: color-mix(in srgb, #a855f7 12%, var(--content, #0f131b));
+  border-color: #3b82f6;
+  background: color-mix(in srgb, #3b82f6 14%, var(--content, #0f131b));
 }
 
 .tf-choice-card.selected-green {
@@ -1098,12 +1266,12 @@ textarea {
 }
 
 .tf-handle-add {
-  width: 15px !important;
-  height: 15px !important;
+  width: 19px !important;
+  height: 19px !important;
   border-radius: 999px !important;
-  border: 1.5px solid var(--chart-1, #38bdf8) !important;
+  border: 2px solid #38bdf8 !important;
   background: var(--card, #161b24) !important;
-  color: var(--chart-1, #38bdf8) !important;
+  color: #38bdf8 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -1111,18 +1279,18 @@ textarea {
 }
 
 .tf-handle-add:hover {
-  transform: scale(1.18);
-  background: var(--chart-1, #38bdf8) !important;
+  transform: scale(1.16);
+  background: #38bdf8 !important;
   color: #06120b !important;
 }
 
 .tf-handle-add-out {
-  border-color: var(--chart-2, #4ade80) !important;
-  color: var(--chart-2, #4ade80) !important;
+  border-color: #4ade80 !important;
+  color: #4ade80 !important;
 }
 
 .tf-handle-add-out:hover {
-  background: var(--chart-2, #4ade80) !important;
+  background: #4ade80 !important;
   color: #06120b !important;
 }
 
@@ -1152,8 +1320,8 @@ textarea {
 }
 
 .tf-node-connect-dst:hover {
-  border-color: #c084fc;
-  box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.35), 0 8px 24px rgba(168, 85, 247, 0.22);
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.38), 0 8px 24px rgba(59, 130, 246, 0.24);
 }
 
 .tf-io-side-card {
