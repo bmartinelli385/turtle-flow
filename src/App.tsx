@@ -12,8 +12,10 @@ import {
   Network,
   PanelLeft,
   Plus,
+  Redo2,
   Search,
   Table2,
+  Undo2,
   Upload,
   Workflow,
 } from 'lucide-react';
@@ -61,8 +63,43 @@ function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
 
+const MAX_HISTORY = 60;
+
+interface ProjectHistoryStack {
+  past: ProcessSystem[];
+  future: ProcessSystem[];
+}
+
+interface EditorHistoryState {
+  workspace: ProjectsWorkspaceState;
+  historyByProject: Record<string, ProjectHistoryStack>;
+}
+
 export function App() {
-  const [workspace, setWorkspace] = useState<ProjectsWorkspaceState>(loadProjectsWorkspace);
+  const [editorState, setEditorState] = useState<EditorHistoryState>(() => ({
+    workspace: loadProjectsWorkspace(),
+    historyByProject: {},
+  }));
+
+  const workspace = editorState.workspace;
+  const editorStateRef = useRef(editorState);
+  editorStateRef.current = editorState;
+  const lastCoalesceRef = useRef<{ projectId: string; key: string; ts: number } | null>(null);
+
+  const setWorkspace = useCallback(
+    (
+      updater:
+        | ProjectsWorkspaceState
+        | ((prev: ProjectsWorkspaceState) => ProjectsWorkspaceState),
+    ) => {
+      lastCoalesceRef.current = null;
+      setEditorState((prev) => ({
+        ...prev,
+        workspace: typeof updater === 'function' ? updater(prev.workspace) : updater,
+      }));
+    },
+    [],
+  );
 
   const activeProject = useMemo(
     () =>
@@ -71,22 +108,65 @@ export function App() {
   );
   const system = activeProject.system;
 
+  const activeHistory = editorState.historyByProject[activeProject.id] ?? {
+    past: [],
+    future: [],
+  };
+  const canUndo = activeHistory.past.length > 0;
+  const canRedo = activeHistory.future.length > 0;
+
   const setSystem = useCallback(
-    (updater: ProcessSystem | ((prev: ProcessSystem) => ProcessSystem)) => {
-      setWorkspace((prev) => {
+    (
+      updater: ProcessSystem | ((prev: ProcessSystem) => ProcessSystem),
+      options?: { coalesceKey?: string },
+    ) => {
+      const nowMs = Date.now();
+      const activeId = editorStateRef.current.workspace.activeProjectId;
+      const shouldCoalesce = Boolean(
+        options?.coalesceKey &&
+          lastCoalesceRef.current &&
+          lastCoalesceRef.current.projectId === activeId &&
+          lastCoalesceRef.current.key === options.coalesceKey &&
+          nowMs - lastCoalesceRef.current.ts < 900,
+      );
+      lastCoalesceRef.current = options?.coalesceKey
+        ? { projectId: activeId, key: options.coalesceKey, ts: nowMs }
+        : null;
+
+      setEditorState((prev) => {
         const now = new Date().toISOString();
+        const proj = prev.workspace.projects.find((p) => p.id === prev.workspace.activeProjectId);
+        if (!proj) return prev;
+
+        const nextSystem = typeof updater === 'function' ? updater(proj.system) : updater;
+        if (nextSystem === proj.system) return prev;
+
+        const prevStack = prev.historyByProject[proj.id] ?? { past: [], future: [] };
+        const nextPast = shouldCoalesce
+          ? prevStack.past
+          : [...prevStack.past, structuredClone(proj.system)].slice(-MAX_HISTORY);
+
         return {
-          ...prev,
-          projects: prev.projects.map((proj) => {
-            if (proj.id !== prev.activeProjectId) return proj;
-            const nextSystem = typeof updater === 'function' ? updater(proj.system) : updater;
-            return {
-              ...proj,
-              name: nextSystem.systemName || proj.name,
-              updatedAt: now,
-              system: nextSystem,
-            };
-          }),
+          workspace: {
+            ...prev.workspace,
+            projects: prev.workspace.projects.map((p) =>
+              p.id === proj.id
+                ? {
+                    ...p,
+                    name: nextSystem.systemName || p.name,
+                    updatedAt: now,
+                    system: nextSystem,
+                  }
+                : p,
+            ),
+          },
+          historyByProject: {
+            ...prev.historyByProject,
+            [proj.id]: {
+              past: nextPast,
+              future: [],
+            },
+          },
         };
       });
     },
@@ -146,16 +226,140 @@ export function App() {
     saveProjectsWorkspace(workspace);
   }, [workspace]);
 
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const current = editorStateRef.current;
+    const activeId = current.workspace.activeProjectId;
+    const stack = current.historyByProject[activeId];
+    if (!stack || stack.past.length === 0) return;
+
+    lastCoalesceRef.current = null;
+    setEditorState((prev) => {
+      const proj = prev.workspace.projects.find((p) => p.id === prev.workspace.activeProjectId);
+      if (!proj) return prev;
+      const curStack = prev.historyByProject[proj.id];
+      if (!curStack || curStack.past.length === 0) return prev;
+
+      const restored = curStack.past[curStack.past.length - 1];
+      const nextPast = curStack.past.slice(0, -1);
+      const nextFuture = [structuredClone(proj.system), ...curStack.future].slice(0, MAX_HISTORY);
+      const now = new Date().toISOString();
+
+      return {
+        workspace: {
+          ...prev.workspace,
+          projects: prev.workspace.projects.map((p) =>
+            p.id === proj.id
+              ? {
+                  ...p,
+                  name: restored.systemName || p.name,
+                  updatedAt: now,
+                  system: restored,
+                }
+              : p,
+          ),
+        },
+        historyByProject: {
+          ...prev.historyByProject,
+          [proj.id]: {
+            past: nextPast,
+            future: nextFuture,
+          },
+        },
+      };
+    });
+
+    notify('Undone');
+  }, [notify]);
+
+  const handleRedo = useCallback(() => {
+    const current = editorStateRef.current;
+    const activeId = current.workspace.activeProjectId;
+    const stack = current.historyByProject[activeId];
+    if (!stack || stack.future.length === 0) return;
+
+    lastCoalesceRef.current = null;
+    setEditorState((prev) => {
+      const proj = prev.workspace.projects.find((p) => p.id === prev.workspace.activeProjectId);
+      if (!proj) return prev;
+      const curStack = prev.historyByProject[proj.id];
+      if (!curStack || curStack.future.length === 0) return prev;
+
+      const restored = curStack.future[0];
+      const nextFuture = curStack.future.slice(1);
+      const nextPast = [...curStack.past, structuredClone(proj.system)].slice(-MAX_HISTORY);
+      const now = new Date().toISOString();
+
+      return {
+        workspace: {
+          ...prev.workspace,
+          projects: prev.workspace.projects.map((p) =>
+            p.id === proj.id
+              ? {
+                  ...p,
+                  name: restored.systemName || p.name,
+                  updatedAt: now,
+                  system: restored,
+                }
+              : p,
+          ),
+        },
+        historyByProject: {
+          ...prev.historyByProject,
+          [proj.id]: {
+            past: nextPast,
+            future: nextFuture,
+          },
+        },
+      };
+    });
+
+    notify('Redone');
+  }, [notify]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'k') {
         event.preventDefault();
         setQuickSearchOpen((prev) => !prev);
+        return;
+      }
+
+      // Allow native Undo/Redo inside text inputs or while a modal overlay is open
+      const target = event.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable),
+      );
+      if (isEditable || connectorModalOpen || modal.kind !== 'none' || quickSearchOpen) {
+        return;
+      }
+
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        handleUndo();
+      } else if ((key === 'z' && event.shiftKey) || (key === 'y' && !event.metaKey)) {
+        event.preventDefault();
+        handleRedo();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [handleUndo, handleRedo, connectorModalOpen, modal.kind, quickSearchOpen]);
 
   useEffect(() => {
     if (mode === 'utilization' && utilSelectedIds.length === 0 && system.catalog.length > 0) {
@@ -167,14 +371,6 @@ export function App() {
       }
     }
   }, [mode, utilSelectedIds.length, system]);
-
-  const notify = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
-  }, []);
 
   const toggleHeatmap = useCallback(() => {
     setHeatmapEnabled((prev) => {
@@ -195,14 +391,19 @@ export function App() {
 
   const handleUpdateField = useCallback(
     <K extends keyof ProcessStep>(processId: string, field: K, value: ProcessStep[K]) => {
-      setSystem((prev) => ({
-        ...prev,
-        processes: prev.processes.map((proc) =>
-          proc.id === processId ? { ...proc, [field]: value } : proc,
-        ),
-      }));
+      const isTextField =
+        field === 'code' || field === 'name' || field === 'owner' || field === 'description';
+      setSystem(
+        (prev) => ({
+          ...prev,
+          processes: prev.processes.map((proc) =>
+            proc.id === processId ? { ...proc, [field]: value } : proc,
+          ),
+        }),
+        isTextField ? { coalesceKey: `field:${processId}:${String(field)}` } : undefined,
+      );
     },
-    [],
+    [setSystem],
   );
 
   const handleAddOrLinkItem = useCallback(
@@ -852,6 +1053,39 @@ export function App() {
         </div>
 
         <div className="tf-actions">
+          <div className="tf-history-group" role="group" aria-label="History controls">
+            <button
+              type="button"
+              className="tf-btn tf-history-btn"
+              disabled={!canUndo}
+              aria-label="Undo"
+              title={
+                canUndo
+                  ? `Undo (Ctrl/Cmd+Z) · ${activeHistory.past.length} ${activeHistory.past.length === 1 ? 'step' : 'steps'}`
+                  : 'Undo (Ctrl/Cmd+Z)'
+              }
+              onClick={handleUndo}
+            >
+              <Undo2 size={13} />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              className="tf-btn tf-history-btn"
+              disabled={!canRedo}
+              aria-label="Redo"
+              title={
+                canRedo
+                  ? `Redo (Ctrl/Cmd+Shift+Z) · ${activeHistory.future.length} ${activeHistory.future.length === 1 ? 'step' : 'steps'}`
+                  : 'Redo (Ctrl/Cmd+Shift+Z)'
+              }
+              onClick={handleRedo}
+            >
+              <Redo2 size={13} />
+              <span>Redo</span>
+            </button>
+          </div>
+
           <button
             type="button"
             className={`tf-btn ${connectorMode ? 'tf-btn-connect-active' : ''}`}

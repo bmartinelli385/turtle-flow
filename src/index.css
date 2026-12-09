@@ -1197,6 +1197,159 @@ textarea {
   color: var(--foreground, #e6edf3);
 }
 
+/* Undo / Redo header button group */
+.tf-history-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--content, #0f131b);
+  border: 1px solid var(--border, #262e3d);
+}
+
+.tf-history-btn {
+  padding: 4px 8px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 12px;
+}
+
+.tf-history-btn:hover:not(:disabled) {
+  background: var(--secondary, #1f2735);
+  border-color: var(--border, #262e3d);
+}
+
+.tf-history-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Floating Connector Key legend (bottom-left above toolbar, opposite MiniMap) */
+.tf-connector-key {
+  position: absolute;
+  left: 12px;
+  bottom: 68px;
+  z-index: 10;
+  width: 224px;
+  background: color-mix(in srgb, var(--card, #141922) 92%, transparent);
+  border: 1px solid var(--border, #262e3d);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.tf-connector-key-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  background: color-mix(in srgb, var(--secondary, #1d2432) 72%, transparent);
+  border-bottom: 1px solid var(--card-border, #222a38);
+  font-size: 11px;
+  color: var(--foreground, #e6edf3);
+}
+
+.tf-connector-key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+}
+
+.tf-connector-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tf-connector-key-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.tf-connector-key-text strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--foreground, #e6edf3);
+}
+
+.tf-connector-key-text span {
+  font-size: 10px;
+  color: var(--muted-foreground, #8b949e);
+}
+
+.tf-connector-key-ports {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 9px;
+  border-top: 1px solid var(--card-border, #222a38);
+  background: color-mix(in srgb, var(--content, #0f131b) 75%, transparent);
+  font-size: 10px;
+  color: var(--muted-foreground, #8b949e);
+}
+
+.tf-key-port-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.tf-key-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.tf-key-plus {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1.5px solid #4ade80;
+  color: #4ade80;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tf-connector-key-pill {
+  position: absolute;
+  left: 12px;
+  bottom: 68px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card, #141922) 92%, transparent);
+  border: 1px solid var(--border, #262e3d);
+  color: var(--foreground, #e6edf3);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.tf-connector-key-pill:hover {
+  border-color: color-mix(in srgb, #c084fc 60%, var(--border, #262e3d));
+  background: var(--secondary, #1f2735);
+}
+
+
 
 
 

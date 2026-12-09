@@ -33,6 +33,7 @@ import type {
   WorkspaceMode,
 } from '../types/turtle';
 import { AnimatedFlowEdge, FlowSvgDefs } from './AnimatedFlowEdge';
+import { ConnectorKey } from './ConnectorKey';
 import { DiagramToolbar } from './DiagramToolbar';
 import { HeatmapLegend } from './HeatmapLegend';
 import { ProcessTurtleNode } from './ProcessTurtleNode';
@@ -160,6 +161,7 @@ export function FlowCanvas({
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [connectorSource, setConnectorSource] = useState<ConnectorSource | null>(null);
   const [pointerPos, setPointerPos] = useState<{ x: number; y: number } | null>(null);
+  const [connectorKeyOpen, setConnectorKeyOpen] = useState(true);
 
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const layoutRunIdRef = useRef(0);
@@ -869,6 +871,12 @@ export function FlowCanvas({
           }}
         />
       </ReactFlow>
+
+      <ConnectorKey
+        mode={mode}
+        expanded={connectorKeyOpen}
+        onToggle={() => setConnectorKeyOpen((prev) => !prev)}
+      />
 
       <DiagramToolbar
         mode={mode}
