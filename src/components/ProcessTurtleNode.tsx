@@ -39,16 +39,13 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
 
   const showHeat = Boolean(heatmapEnabled && heatMetrics);
   const auraPad = heatMetrics ? Math.round(10 + heatMetrics.sizeRatio * 24) : 12;
-  const isConnectorSourceProcess = Boolean(
-    connectorMode && connectorSource?.processId === process.id,
-  );
-  const canPickInputHere = Boolean(
-    connectorMode && connectorSource && connectorSource.processId !== process.id,
-  );
+  const hasActiveWire = Boolean(connectorSource);
+  const isConnectorSourceProcess = Boolean(connectorSource?.processId === process.id);
+  const canPickInputHere = Boolean(connectorSource && connectorSource.processId !== process.id);
 
   return (
     <div
-      className={`tf-node ${sizeClass} ${stateClass} ${showHeat ? 'tf-node-heat' : ''} ${isConnectorSourceProcess ? 'tf-node-connect-src' : ''}`}
+      className={`tf-node ${sizeClass} ${stateClass} ${showHeat ? 'tf-node-heat' : ''} ${isConnectorSourceProcess ? 'tf-node-connect-src' : ''} ${canPickInputHere ? 'tf-node-connect-dst' : ''}`}
       style={
         showHeat && heatMetrics
           ? {
@@ -216,10 +213,11 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 return (
                   <div
                     key={itemId}
+                    data-input-id={itemId}
                     className={`tf-io-row ${canPickInputHere ? 'connect-target nodrag' : ''}`}
                     title={
                       canPickInputHere
-                        ? `Click to connect to input "${item.name}"`
+                        ? `Click to connect into input "${item.name}"`
                         : undefined
                     }
                     onClick={
@@ -252,8 +250,13 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
             )}
 
             <div
+              data-input-new="true"
               className={`tf-io-row tf-io-add-row nodrag ${canPickInputHere ? 'connect-target' : ''}`}
-              title="Drop a connection here or click + to add a new Input"
+              title={
+                canPickInputHere
+                  ? 'Click to create a new Input here and connect'
+                  : 'Drop a connector wire here to create a new Input'
+              }
               onClick={(e) => {
                 e.stopPropagation();
                 onConnectorPickNewInput?.(process.id);
@@ -291,23 +294,22 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 const item = catalogMap[itemId];
                 if (!item) return null;
                 const isSelectedSource = Boolean(
-                  connectorMode &&
-                    connectorSource?.processId === process.id &&
+                  connectorSource?.processId === process.id &&
                     connectorSource?.outputId === itemId,
                 );
-                const canPickOutputHere = Boolean(connectorMode);
+                const canPickOutputHere = Boolean(connectorMode || !hasActiveWire);
 
                 return (
                   <div
                     key={itemId}
-                    className={`tf-io-row ${canPickOutputHere ? 'connect-source nodrag' : ''} ${isSelectedSource ? 'connect-selected' : ''}`}
+                    className={`tf-io-row ${connectorMode ? 'connect-source nodrag' : ''} ${isSelectedSource ? 'connect-selected' : ''}`}
                     title={
-                      canPickOutputHere
-                        ? `Click to connect from output "${item.name}"`
-                        : 'Drag green handle to connect to another process input'
+                      connectorMode
+                        ? `Click to run connector from "${item.name}"`
+                        : 'Drag green handle (or turn on Connect) to run connector to another process'
                     }
                     onClick={
-                      canPickOutputHere
+                      connectorMode && canPickOutputHere
                         ? (e) => {
                             e.stopPropagation();
                             onConnectorPickOutput?.(process.id, itemId);
@@ -337,8 +339,8 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
             )}
 
             <div
-              className={`tf-io-row tf-io-add-row tf-io-add-out nodrag ${connectorMode ? 'connect-source' : ''} ${Boolean(connectorMode && connectorSource?.processId === process.id && connectorSource?.createNewOutput) ? 'connect-selected' : ''}`}
-              title="Drag from + handle or click to create a new Output & connect it"
+              className={`tf-io-row tf-io-add-row tf-io-add-out nodrag connect-source ${Boolean(connectorSource?.processId === process.id && connectorSource?.createNewOutput) ? 'connect-selected' : ''}`}
+              title="Click or drag + handle to run a connector to the target process, then name the Output & Input"
               onClick={(e) => {
                 e.stopPropagation();
                 onConnectorPickNewOutput?.(process.id);
