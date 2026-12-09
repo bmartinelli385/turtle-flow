@@ -55,6 +55,17 @@ export interface ProcessSystem {
   manualLinks?: ManualLink[];
 }
 
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+  system: ProcessSystem;
+}
+
+export type TemplateKey = 'electronics_mfg' | 'manufacturing' | 'business' | 'blank';
+
 export type WorkspaceMode = 'flow' | 'utilization';
 export type FlowViewMode = 'canvas' | 'turtle';
 export type UtilizationViewMode = 'graph' | 'matrix';
@@ -65,6 +76,7 @@ export type UtilSortMode = 'most_used' | 'least_used' | 'alpha';
 export type ActiveModal =
   | { kind: 'none' }
   | { kind: 'new_process'; prelinkOutputId?: string }
+  | { kind: 'new_project' }
   | { kind: 'registry'; category: CatalogCategory }
   | { kind: 'audit' }
   | { kind: 'rename_system' };

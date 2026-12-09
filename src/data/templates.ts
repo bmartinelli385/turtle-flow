@@ -348,5 +348,360 @@ export function createBlankTemplate(): ProcessSystem {
         criteria: [],
       },
     ],
+    manualLinks: [],
   };
 }
+
+export function createElectronicsManufacturingTemplate(): ProcessSystem {
+  return {
+    systemName: 'Electronics Manufacturing (PCBA Stages 1–6 & Rework)',
+    catalog: [
+      // Inputs / Outputs
+      { id: 'em_io_shipments', category: 'io', name: 'Shipments, POs & Packing Slips', detail: 'Incoming supplier deliveries & receiving docs' },
+      { id: 'em_io_stock', category: 'io', name: 'Barcoded, MSD- & Spec-Compliant Stock', detail: 'Verified, labeled inventory in ERP / Dry Cabs' },
+      { id: 'em_io_wo', category: 'io', name: 'Released WOs', detail: 'Authorized manufacturing work orders' },
+      { id: 'em_io_fw', category: 'io', name: 'Firmware', detail: 'Controlled revision device firmware image' },
+      { id: 'em_io_ser_pcb', category: 'io', name: 'Serialized PCBs', detail: 'Laser-marked PCBs with mandatory ID' },
+      { id: 'em_io_kits', category: 'io', name: 'Dept-Ready Kits', detail: 'Staged production kits issued per department' },
+      { id: 'em_io_smt_kits', category: 'io', name: 'SMT Kits', detail: 'Surface-mount component reels & trays' },
+      { id: 'em_io_paste', category: 'io', name: 'Solder Paste', detail: 'Conditioned solder paste from Chem Fridge/Freezer' },
+      { id: 'em_io_smt_pcba', category: 'io', name: 'Populated SMT PCBAs', detail: 'Reflowed, AOI/X-Ray verified SMT assemblies' },
+      { id: 'em_io_reels', category: 'io', name: 'Reconciled Reels', detail: 'X-Ray counted reels sealed for <5% RH / MBB storage' },
+      { id: 'em_io_th_kits', category: 'io', name: 'TH Kits', detail: 'Through-hole components staged for insertion' },
+      { id: 'em_io_soldered', category: 'io', name: 'Wave/Selective-Soldered PCBAs', detail: 'Post-wave & selective-soldered assemblies' },
+      { id: 'em_io_aw_kits', category: 'io', name: 'After-Wave Kits', detail: 'Post-wave hand-install & no-wash components' },
+      { id: 'em_io_clean_pcba', category: 'io', name: 'Clean, Trimmed, Post-Assembly Inspected PCBAs', detail: 'Depaneled, Zero-Ion verified clean assemblies' },
+      { id: 'em_io_mech_kits', category: 'io', name: 'Mech Kits', detail: 'Enclosures, hardware, labels & packaging' },
+      { id: 'em_io_shipped', category: 'io', name: 'Tested, Labeled PCBAs / Box Builds Shipped', detail: 'Final-inspected & FAI-released customer shipment' },
+      { id: 'em_io_rejected', category: 'io', name: 'Rejected Units (Stages 3–6)', detail: 'Non-conforming units routed from Stages 3–6' },
+      { id: 'em_io_reverified', category: 'io', name: 'Re-Verified Assemblies Returned to Flow', detail: 'Reworked & re-verified units released back to production' },
+
+      // Key Equipment / Systems (Resources)
+      { id: 'em_res_erp', category: 'resource', name: 'Current ERP', detail: 'PO receiving, inventory, WO release & kitting' },
+      { id: 'em_res_bake', category: 'resource', name: 'Bake Ovens', detail: 'MSL 3 moisture bake-out ovens' },
+      { id: 'em_res_drycab', category: 'resource', name: 'Dry Cabs (<5% RH)', detail: 'Low-humidity MSD storage cabinets (<5% RH)' },
+      { id: 'em_res_chem', category: 'resource', name: 'Chem Fridge / Freezer', detail: 'Temperature-controlled solder paste & chem storage' },
+      { id: 'em_res_prog', category: 'resource', name: 'Off-Board Programmers', detail: 'IC pre-programming & checksum verification' },
+      { id: 'em_res_laser', category: 'resource', name: 'Laser Marker', detail: 'Mandatory PCB ID 2D barcode serialization' },
+      { id: 'em_res_printer', category: 'resource', name: 'Stencil Printer', detail: 'Automated solder paste deposition' },
+      { id: 'em_res_spi', category: 'resource', name: 'SPI (Solder Paste Inspection)', detail: '3D paste volume & alignment check' },
+      { id: 'em_res_pnp', category: 'resource', name: 'Pick & Place (P&P)', detail: 'High-speed SMT component placement' },
+      { id: 'em_res_reflow', category: 'resource', name: 'Reflow Oven', detail: 'Profiled multi-zone reflow soldering' },
+      { id: 'em_res_aoi', category: 'resource', name: 'AOI (Automated Optical Inspection)', detail: 'Post-reflow solder & component inspection' },
+      { id: 'em_res_xray', category: 'resource', name: 'X-Ray', detail: 'BGA / QFN hidden solder joint inspection' },
+      { id: 'em_res_xray_cnt', category: 'resource', name: 'X-Ray Counter', detail: 'Automated SMT reel component reconciliation' },
+      { id: 'em_res_cs400', category: 'resource', name: 'CS-400', detail: 'Light-guided through-hole assembly station' },
+      { id: 'em_res_cognex', category: 'resource', name: 'Cognex Camera', detail: 'Machine-vision pre-solder component verification' },
+      { id: 'em_res_wave', category: 'resource', name: 'Wave & Selective Solder', detail: 'Automated through-hole soldering systems' },
+      { id: 'em_res_depanel', category: 'resource', name: 'Depanel Tools', detail: 'Router / tab-cut depaneling fixtures' },
+      { id: 'em_res_washer', category: 'resource', name: 'Main Inline Washer', detail: 'Aqueous inline PCBA wash & dry system' },
+      { id: 'em_res_zeroion', category: 'resource', name: 'Zero-Ion (IPC ROSE)', detail: 'Ionic contamination cleanliness tester' },
+      { id: 'em_res_coat', category: 'resource', name: 'Conformal Coat / Cure', detail: 'Selective conformal coating & UV/thermal cure' },
+      { id: 'em_res_ict', category: 'resource', name: 'ICT / FCT', detail: 'In-circuit & functional test fixtures' },
+      { id: 'em_res_systest', category: 'resource', name: 'System Test', detail: 'Full box-build / system-level verification' },
+      { id: 'em_res_handsolder', category: 'resource', name: 'SMT Hand Solder Line', detail: 'Precision SMT rework & fine-pitch hand soldering' },
+      { id: 'em_res_rework', category: 'resource', name: 'Rework Bench', detail: 'ESD-safe hot-air, BGA & through-hole rework station' },
+      { id: 'em_res_mes', category: 'resource', name: 'CM MES (Target)', detail: 'Target shop-floor traceability & defect logging' },
+
+      // People
+      { id: 'em_ppl_recv', category: 'people', name: 'Receiving & IQC Specialist', detail: 'PO verification, IQC & MSD handling' },
+      { id: 'em_ppl_kit', category: 'people', name: 'Production Planner / Kitting Lead', detail: 'WO release, shortage checks & kitting' },
+      { id: 'em_ppl_smt', category: 'people', name: 'SMT Line Technician', detail: 'Printer, SPI, P&P, Reflow & AOI/X-Ray certified' },
+      { id: 'em_ppl_th', category: 'people', name: 'Through-Hole & Solder Operator', detail: 'IPC-A-610 / J-STD-001 wave & selective solder' },
+      { id: 'em_ppl_clean', category: 'people', name: 'Post-Solder & Clean Operator', detail: 'Depanel, inline wash & IPC ROSE testing' },
+      { id: 'em_ppl_test', category: 'people', name: 'Test & Final QA Engineer', detail: 'ICT/FCT, System Test, Final Inspection & NPI FAI' },
+      { id: 'em_ppl_pe', category: 'people', name: 'Process Engineer (PE)', detail: 'PE Hold disposition, 1st-piece & MRB authority' },
+      { id: 'em_ppl_rw', category: 'people', name: 'IPC-Certified Rework Technician', detail: 'IPC-7711/7721 certified rework & re-verification' },
+
+      // Core Gates / Controls (Methods)
+      { id: 'em_mth_iqc', category: 'method', name: 'PO / Qty Check & IQC', detail: 'Receiving verification & incoming inspection' },
+      { id: 'em_mth_mrb', category: 'method', name: '5-Path MRB Procedure', detail: 'Material Review Board non-conformance routing' },
+      { id: 'em_mth_msl', category: 'method', name: 'HIC / MSL 3 Bake Protocol', detail: 'Humidity Indicator Card check & moisture bake' },
+      { id: 'em_mth_shortage', category: 'method', name: 'Shortage Flagging & Firmware Verify', detail: 'Kit completeness & checksum verification' },
+      { id: 'em_mth_pcbid', category: 'method', name: 'Mandatory PCB ID Serialization', detail: '100% laser serialization before SMT release' },
+      { id: 'em_mth_firstpc', category: 'method', name: '1st-Piece Validation Gate', detail: 'First-article SPI/AOI/X-Ray approval prior to run' },
+      { id: 'em_mth_eod', category: 'method', name: 'EOD <5% RH & MBB Floor-Life Calc', detail: 'End-of-day reel count, dry cab & MBB floor-life tracking' },
+      { id: 'em_mth_presolder', category: 'method', name: 'Pre-Solder Check & 1st/Every-5th Sampling', detail: 'Cognex pre-solder verify + post-solder sampling gate' },
+      { id: 'em_mth_zeroion', category: 'method', name: 'Last-Wash Zero-Ion Gate (PE Hold on Fail)', detail: 'IPC ROSE ionic cleanliness gate with mandatory PE Hold' },
+      { id: 'em_mth_finalgate', category: 'method', name: 'Post-Coat, ICT/FCT, System Test & NPI FAI', detail: 'Multi-stage test, final inspection & NPI First Article' },
+      { id: 'em_mth_rework', category: 'method', name: 'Certified Rework & Ref Des/Part/Code Log', detail: 'Certified rework logging & mandatory re-verification' },
+
+      // Criteria / Measures
+      { id: 'em_kpi_msd', category: 'criteria', name: 'Dry Cab Storage < 5% RH & 100% MSD Compliance', detail: 'Zero expired floor-life or unbaked MSL 3 parts' },
+      { id: 'em_kpi_id', category: 'criteria', name: '100% Mandatory PCB ID & Kit Completeness', detail: 'Zero unserialized boards or unflagged shortages' },
+      { id: 'em_kpi_smt', category: 'criteria', name: '1st-Piece Gate Pass & Reel Reconciliation', detail: '100% 1st-piece sign-off & EOD X-Ray count match' },
+      { id: 'em_kpi_th', category: 'criteria', name: '1st & Every-5th Post-Solder IPC-A-610 Pass', detail: 'Sampling defect escalation gate' },
+      { id: 'em_kpi_rose', category: 'criteria', name: 'Zero-Ion IPC ROSE Pass (PE Hold on Fail)', detail: 'Cleanliness within ionic threshold before downstream' },
+      { id: 'em_kpi_fpy', category: 'criteria', name: 'ICT / FCT / System Test & NPI FAI Pass', detail: 'Zero unverified shipments to customer' },
+      { id: 'em_kpi_rw', category: 'criteria', name: '100% Ref Des / Defect Log & Mandatory Re-Verify', detail: 'All reworked assemblies re-inspected prior to flow return' },
+    ],
+    processes: [
+      {
+        id: 'em_p1',
+        code: 'M-01',
+        name: '1. Receiving & Storage',
+        systemType: 'Manufacturing',
+        owner: 'Receiving & IQC Specialist',
+        description:
+          'Receive supplier shipments against POs and packing slips, execute IQC and 5-path MRB, bake/verify MSL 3 parts, and store barcoded compliant stock.',
+        activities: [
+          'Verify incoming shipments against POs and packing slips in Current ERP',
+          'Perform Incoming Quality Control (IQC) and route defects via 5-path MRB',
+          'Inspect HIC cards and execute MSL 3 bake in Bake Ovens when required',
+          'Apply barcodes and store stock in Dry Cabs (<5% RH) or Chem Fridge/Freezer',
+        ],
+        inputs: ['em_io_shipments'],
+        outputs: ['em_io_stock'],
+        resources: ['em_res_erp', 'em_res_bake', 'em_res_drycab', 'em_res_chem'],
+        people: ['em_ppl_recv', 'em_ppl_pe'],
+        methods: ['em_mth_iqc', 'em_mth_mrb', 'em_mth_msl'],
+        criteria: ['em_kpi_msd'],
+      },
+      {
+        id: 'em_p2',
+        code: 'M-02',
+        name: '2. WO Release & Kitting',
+        systemType: 'Business',
+        owner: 'Production Planner / Kitting Lead',
+        description:
+          'Release work orders, flag shortages, verify and program firmware off-board, laser-serialize bare PCBs, and issue department-ready kits.',
+        activities: [
+          'Release work orders in Current ERP and run shortage flagging check',
+          'Verify firmware revision and pre-program ICs on Off-Board Programmers',
+          'Laser-mark mandatory PCB ID serialization on bare boards',
+          'Pick and issue department-ready kits (SMT, TH, After-Wave, Mech)',
+        ],
+        inputs: ['em_io_wo', 'em_io_stock', 'em_io_fw'],
+        outputs: ['em_io_ser_pcb', 'em_io_kits'],
+        resources: ['em_res_erp', 'em_res_prog', 'em_res_laser'],
+        people: ['em_ppl_kit'],
+        methods: ['em_mth_shortage', 'em_mth_pcbid'],
+        criteria: ['em_kpi_id'],
+      },
+      {
+        id: 'em_p3',
+        code: 'M-03',
+        name: '3. SMT Line & Teardown',
+        systemType: 'Manufacturing',
+        owner: 'SMT Line Technician',
+        description:
+          'Run automated SMT printing, SPI, placement, reflow, AOI, and X-Ray with 1st-Piece Validation Gate and EOD <5% RH / MBB floor-life teardown.',
+        activities: [
+          'Print solder paste and verify deposits on SPI',
+          'Place components on P&P, reflow, and inspect via AOI and X-Ray',
+          'Pass mandatory 1st-Piece Validation Gate before full production run',
+          'Reconcile reels on X-Ray Counter and calculate EOD <5% RH & MBB floor-life',
+        ],
+        inputs: ['em_io_ser_pcb', 'em_io_smt_kits', 'em_io_paste'],
+        outputs: ['em_io_smt_pcba', 'em_io_reels'],
+        resources: [
+          'em_res_printer',
+          'em_res_spi',
+          'em_res_pnp',
+          'em_res_reflow',
+          'em_res_aoi',
+          'em_res_xray',
+          'em_res_xray_cnt',
+          'em_res_drycab',
+        ],
+        people: ['em_ppl_smt', 'em_ppl_pe'],
+        methods: ['em_mth_firstpc', 'em_mth_eod'],
+        criteria: ['em_kpi_smt', 'em_kpi_msd'],
+      },
+      {
+        id: 'em_p4',
+        code: 'M-04',
+        name: '4. Through-Hole & Solder',
+        systemType: 'Manufacturing',
+        owner: 'Through-Hole & Solder Operator',
+        description:
+          'Populate through-hole kits with CS-400 and Cognex vision pre-solder check, then execute wave/selective solder with 1st & every-5th sampling.',
+        activities: [
+          'Insert TH kit components on CS-400 light-guided station',
+          'Run Cognex Camera pre-solder component presence & polarity check',
+          'Solder assemblies through Wave & Selective Solder',
+          'Execute 1st & Every-5th post-solder sampling inspection',
+        ],
+        inputs: ['em_io_smt_pcba', 'em_io_th_kits'],
+        outputs: ['em_io_soldered'],
+        resources: ['em_res_cs400', 'em_res_cognex', 'em_res_wave'],
+        people: ['em_ppl_th'],
+        methods: ['em_mth_presolder'],
+        criteria: ['em_kpi_th'],
+      },
+      {
+        id: 'em_p5',
+        code: 'M-05',
+        name: '5. Post-Solder & Clean',
+        systemType: 'Quality / QA',
+        owner: 'Post-Solder & Clean Operator',
+        description:
+          'Install after-wave components, depanel, wash in Main Inline Washer, and enforce the Last-Wash Zero-Ion (IPC ROSE) gate with PE Hold on fail.',
+        activities: [
+          'Install After-Wave kits and depanel/trim assemblies with Depanel Tools',
+          'Wash soldered PCBAs through Main Inline Washer',
+          'Run Last-Wash Zero-Ion (IPC ROSE) cleanliness verification gate',
+          'Trigger mandatory PE Hold on fail or release clean inspected PCBAs',
+        ],
+        inputs: ['em_io_soldered', 'em_io_aw_kits'],
+        outputs: ['em_io_clean_pcba'],
+        resources: ['em_res_depanel', 'em_res_washer', 'em_res_zeroion'],
+        people: ['em_ppl_clean', 'em_ppl_pe'],
+        methods: ['em_mth_zeroion'],
+        criteria: ['em_kpi_rose'],
+      },
+      {
+        id: 'em_p6',
+        code: 'M-06',
+        name: '6. Downstream & Ship',
+        systemType: 'Quality / QA',
+        owner: 'Test & Final QA Engineer',
+        description:
+          'Perform conformal coat/cure, mechanical build, ICT/FCT, System Test, Final Inspection, and NPI FAI before shipping labeled assemblies.',
+        activities: [
+          'Apply Conformal Coat/Cure and perform post-coat inspection',
+          'Assemble mechanical kits and execute ICT/FCT and System Test',
+          'Complete Final Inspection and NPI First Article Inspection (FAI)',
+          'Label, pack, and ship verified PCBAs / Box Builds in Current ERP',
+        ],
+        inputs: ['em_io_clean_pcba', 'em_io_mech_kits'],
+        outputs: ['em_io_shipped'],
+        resources: ['em_res_coat', 'em_res_ict', 'em_res_systest', 'em_res_erp'],
+        people: ['em_ppl_test', 'em_ppl_pe'],
+        methods: ['em_mth_finalgate'],
+        criteria: ['em_kpi_fpy'],
+      },
+      {
+        id: 'em_rw',
+        code: 'M-RW',
+        name: 'Cross-Stage Rework',
+        systemType: 'Support',
+        owner: 'IPC-Certified Rework Technician',
+        description:
+          'Perform certified rework on rejected units from Stages 3–6, log Ref Des/Part/Defect codes in CM MES, and enforce mandatory re-verification.',
+        activities: [
+          'Receive rejected units from Stages 3–6 and log defect in CM MES (target)',
+          'Perform certified rework on SMT Hand Solder Line or Rework Bench',
+          'Record Ref Des, Part Number, and Defect Code traceability log',
+          'Complete mandatory re-verification and return assemblies to production flow',
+        ],
+        inputs: ['em_io_rejected'],
+        outputs: ['em_io_reverified'],
+        resources: ['em_res_handsolder', 'em_res_rework', 'em_res_mes'],
+        people: ['em_ppl_rw', 'em_ppl_pe'],
+        methods: ['em_mth_rework'],
+        criteria: ['em_kpi_rw'],
+      },
+    ],
+    manualLinks: [
+      {
+        id: 'em_ml_kit_smt',
+        sourceProcessId: 'em_p2',
+        sourceOutputId: 'em_io_kits',
+        targetProcessId: 'em_p3',
+        targetInputId: 'em_io_smt_kits',
+        label: 'SMT Kits',
+      },
+      {
+        id: 'em_ml_kit_th',
+        sourceProcessId: 'em_p2',
+        sourceOutputId: 'em_io_kits',
+        targetProcessId: 'em_p4',
+        targetInputId: 'em_io_th_kits',
+        label: 'TH Kits',
+      },
+      {
+        id: 'em_ml_kit_aw',
+        sourceProcessId: 'em_p2',
+        sourceOutputId: 'em_io_kits',
+        targetProcessId: 'em_p5',
+        targetInputId: 'em_io_aw_kits',
+        label: 'After-Wave Kits',
+      },
+      {
+        id: 'em_ml_kit_mech',
+        sourceProcessId: 'em_p2',
+        sourceOutputId: 'em_io_kits',
+        targetProcessId: 'em_p6',
+        targetInputId: 'em_io_mech_kits',
+        label: 'Mech Kits',
+      },
+      {
+        id: 'em_ml_rw_s3',
+        sourceProcessId: 'em_p3',
+        sourceOutputId: 'em_io_smt_pcba',
+        targetProcessId: 'em_rw',
+        targetInputId: 'em_io_rejected',
+        label: 'Stage 3 Rejects',
+      },
+      {
+        id: 'em_ml_rw_s4',
+        sourceProcessId: 'em_p4',
+        sourceOutputId: 'em_io_soldered',
+        targetProcessId: 'em_rw',
+        targetInputId: 'em_io_rejected',
+        label: 'Stage 4 Rejects',
+      },
+      {
+        id: 'em_ml_rw_s5',
+        sourceProcessId: 'em_p5',
+        sourceOutputId: 'em_io_clean_pcba',
+        targetProcessId: 'em_rw',
+        targetInputId: 'em_io_rejected',
+        label: 'Stage 5 PE Hold / Rejects',
+      },
+      {
+        id: 'em_ml_rw_s6',
+        sourceProcessId: 'em_p6',
+        sourceOutputId: 'em_io_shipped',
+        targetProcessId: 'em_rw',
+        targetInputId: 'em_io_rejected',
+        label: 'Stage 6 Test / FAI Rejects',
+      },
+    ],
+  };
+}
+
+export interface TemplateCatalogEntry {
+  key: 'electronics_mfg' | 'manufacturing' | 'business' | 'blank';
+  title: string;
+  subtitle: string;
+  stepsLabel: string;
+}
+
+export const TEMPLATE_CATALOG: readonly TemplateCatalogEntry[] = [
+  {
+    key: 'electronics_mfg',
+    title: 'Electronics Manufacturing (PCBA)',
+    subtitle: 'Receiving, Kitting, SMT, Through-Hole, Wash, Test & Rework',
+    stepsLabel: '7 steps',
+  },
+  {
+    key: 'manufacturing',
+    title: 'Precision CNC Manufacturing',
+    subtitle: 'IATF 16949 order-to-ship CNC machining & CMM workflow',
+    stepsLabel: '6 steps',
+  },
+  {
+    key: 'business',
+    title: 'Enterprise Order-to-Cash',
+    subtitle: 'Lead discovery, Deal Desk, provisioning, onboarding & QBR',
+    stepsLabel: '5 steps',
+  },
+  {
+    key: 'blank',
+    title: 'Blank Process System',
+    subtitle: 'Minimal single-step starter system',
+    stepsLabel: '1 step',
+  },
+];
+
+export function createSystemFromTemplate(
+  key: 'electronics_mfg' | 'manufacturing' | 'business' | 'blank',
+): ProcessSystem {
+  if (key === 'electronics_mfg') return createElectronicsManufacturingTemplate();
+  if (key === 'manufacturing') return createManufacturingTemplate();
+  if (key === 'business') return createBusinessTemplate();
+  return createBlankTemplate();
+}
+

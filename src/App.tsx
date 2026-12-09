@@ -21,16 +21,20 @@ import { ConnectorModal } from './components/ConnectorModal';
 import { FlowCanvas } from './components/FlowCanvas';
 import { FullTurtleView } from './components/FullTurtleView';
 import { LeftSidebar } from './components/LeftSidebar';
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { QuickSearchModal } from './components/QuickSearchModal';
 import { SystemModals } from './components/SystemModals';
 import { TurtleInspectorDrawer } from './components/TurtleInspectorDrawer';
 import { UsageMatrixView } from './components/UsageMatrixView';
-import {
-  createBlankTemplate,
-  createBusinessTemplate,
-  createManufacturingTemplate,
-} from './data/templates';
+import { TEMPLATE_CATALOG } from './data/templates';
 import { analyzeSystem, getCatalogUsage } from './lib/graph';
+import {
+  createProjectFromTemplate,
+  createProjectRecord,
+  loadProjectsWorkspace,
+  saveProjectsWorkspace,
+  type ProjectsWorkspaceState,
+} from './lib/projects';
 import {
   CATEGORY_META,
   fieldToCategory,
@@ -44,6 +48,7 @@ import {
   type NodeShowMode,
   type ProcessStep,
   type ProcessSystem,
+  type TemplateKey,
   type TurtleLegField,
   type UtilCategoryFilter,
   type UtilSortMode,
@@ -51,35 +56,42 @@ import {
   type WorkspaceMode,
 } from './types/turtle';
 
-const STORAGE_KEY = 'taranturtle_v1';
-const LEGACY_STORAGE_KEY = 'turtleflow_liam_v1';
-
 function createId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-3)}`;
 }
 
-function loadInitialSystem(): ProcessSystem {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<ProcessSystem>;
-      if (Array.isArray(parsed.processes) && Array.isArray(parsed.catalog)) {
-        return {
-          systemName: parsed.systemName || 'Taranturtle System',
-          catalog: parsed.catalog,
-          processes: parsed.processes,
-          manualLinks: Array.isArray(parsed.manualLinks) ? parsed.manualLinks : [],
-        };
-      }
-    }
-  } catch {
-    // Fall back to default template when localStorage is unavailable or invalid.
-  }
-  return createManufacturingTemplate();
-}
-
 export function App() {
-  const [system, setSystem] = useState<ProcessSystem>(loadInitialSystem);
+  const [workspace, setWorkspace] = useState<ProjectsWorkspaceState>(loadProjectsWorkspace);
+
+  const activeProject = useMemo(
+    () =>
+      workspace.projects.find((p) => p.id === workspace.activeProjectId) ?? workspace.projects[0],
+    [workspace],
+  );
+  const system = activeProject.system;
+
+  const setSystem = useCallback(
+    (updater: ProcessSystem | ((prev: ProcessSystem) => ProcessSystem)) => {
+      setWorkspace((prev) => {
+        const now = new Date().toISOString();
+        return {
+          ...prev,
+          projects: prev.projects.map((proj) => {
+            if (proj.id !== prev.activeProjectId) return proj;
+            const nextSystem = typeof updater === 'function' ? updater(proj.system) : updater;
+            return {
+              ...proj,
+              name: nextSystem.systemName || proj.name,
+              updatedAt: now,
+              system: nextSystem,
+            };
+          }),
+        };
+      });
+    },
+    [],
+  );
+
   const [mode, setMode] = useState<WorkspaceMode>('flow');
   const [flowView, setFlowView] = useState<FlowViewMode>('canvas');
   const [utilView, setUtilView] = useState<UtilizationViewMode>('graph');
@@ -91,7 +103,7 @@ export function App() {
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(
-    () => loadInitialSystem().processes[0]?.id ?? null,
+    () => activeProject.system.processes[0]?.id ?? null,
   );
   const [processSearch, setProcessSearch] = useState('');
   const [utilCategory, setUtilCategory] = useState<UtilCategoryFilter>('all');
@@ -108,12 +120,8 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(system));
-    } catch {
-      // Ignore storage quota / private mode errors.
-    }
-  }, [system]);
+    saveProjectsWorkspace(workspace);
+  }, [workspace]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -555,19 +563,91 @@ export function App() {
     );
   }, []);
 
-  const handleLoadTemplate = (template: 'manufacturing' | 'business' | 'blank') => {
-    setSystemMenuOpen(false);
-    const next =
-      template === 'manufacturing'
-        ? createManufacturingTemplate()
-        : template === 'business'
-          ? createBusinessTemplate()
-          : createBlankTemplate();
+  const handleSelectProject = useCallback(
+    (projectId: string) => {
+      const target = workspace.projects.find((p) => p.id === projectId);
+      if (!target || target.id === workspace.activeProjectId) return;
+      setWorkspace((prev) => ({ ...prev, activeProjectId: projectId }));
+      setSelectedProcessId(target.system.processes[0]?.id ?? null);
+      setUtilSelectedIds([]);
+      setProcessSearch('');
+      setConnectorMode(false);
+      notify(`Switched to "${target.name}"`);
+    },
+    [workspace.projects, workspace.activeProjectId, notify],
+  );
 
-    setSystem(next);
-    setSelectedProcessId(next.processes[0]?.id ?? null);
+  const handleCreateProject = useCallback(
+    (params: { name: string; description?: string; templateKey: TemplateKey }) => {
+      const created = createProjectFromTemplate(params.templateKey, params.name, params.description);
+      setWorkspace((prev) => ({
+        projects: [created, ...prev.projects],
+        activeProjectId: created.id,
+      }));
+      setSelectedProcessId(created.system.processes[0]?.id ?? null);
+      setUtilSelectedIds([]);
+      setMode('flow');
+      setFlowView('canvas');
+      setConnectorMode(false);
+      notify(`Created project "${created.name}"`);
+    },
+    [notify],
+  );
+
+  const handleDuplicateProject = useCallback(
+    (projectId: string) => {
+      const source = workspace.projects.find((p) => p.id === projectId);
+      if (!source) return;
+      const copy = createProjectRecord(structuredClone(source.system), {
+        name: `${source.name} (Copy)`,
+        description: source.description,
+      });
+      setWorkspace((prev) => ({
+        projects: [copy, ...prev.projects],
+        activeProjectId: copy.id,
+      }));
+      setSelectedProcessId(copy.system.processes[0]?.id ?? null);
+      setUtilSelectedIds([]);
+      notify(`Duplicated project as "${copy.name}"`);
+    },
+    [workspace.projects, notify],
+  );
+
+  const handleDeleteProject = useCallback(
+    (projectId: string) => {
+      if (workspace.projects.length <= 1) {
+        notify('At least one project must remain');
+        return;
+      }
+      const target = workspace.projects.find((p) => p.id === projectId);
+      if (!target) return;
+      const remaining = workspace.projects.filter((p) => p.id !== projectId);
+      const nextActive =
+        workspace.activeProjectId === projectId ? remaining[0] : activeProject;
+
+      setWorkspace({
+        projects: remaining,
+        activeProjectId: nextActive.id,
+      });
+      if (workspace.activeProjectId === projectId) {
+        setSelectedProcessId(nextActive.system.processes[0]?.id ?? null);
+        setUtilSelectedIds([]);
+      }
+      notify(`Deleted project "${target.name}"`);
+    },
+    [workspace.projects, workspace.activeProjectId, activeProject, notify],
+  );
+
+  const handleCreateFromTemplateQuick = (template: TemplateKey) => {
+    setSystemMenuOpen(false);
+    const created = createProjectFromTemplate(template);
+    setWorkspace((prev) => ({
+      projects: [created, ...prev.projects],
+      activeProjectId: created.id,
+    }));
+    setSelectedProcessId(created.system.processes[0]?.id ?? null);
     setUtilSelectedIds([]);
-    notify(`Loaded "${next.systemName}"`);
+    notify(`Created new project "${created.name}"`);
   };
 
   const handleExportJson = () => {
@@ -579,7 +659,7 @@ export function App() {
     link.download = `${system.systemName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_taranturtle.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify('Exported system JSON');
+    notify('Exported project JSON');
   };
 
   const handleImportJson = (event: ChangeEvent<HTMLInputElement>) => {
@@ -593,16 +673,19 @@ export function App() {
         if (!Array.isArray(parsed.processes) || !Array.isArray(parsed.catalog)) {
           throw new Error('Invalid');
         }
-        const imported: ProcessSystem = {
-          systemName: parsed.systemName || 'Imported System',
+        const importedProject = createProjectRecord({
+          systemName: parsed.systemName || file.name.replace(/\.json$/i, '') || 'Imported Project',
           catalog: parsed.catalog,
           processes: parsed.processes,
           manualLinks: Array.isArray(parsed.manualLinks) ? parsed.manualLinks : [],
-        };
-        setSystem(imported);
-        setSelectedProcessId(imported.processes[0]?.id ?? null);
+        });
+        setWorkspace((prev) => ({
+          projects: [importedProject, ...prev.projects],
+          activeProjectId: importedProject.id,
+        }));
+        setSelectedProcessId(importedProject.system.processes[0]?.id ?? null);
         setUtilSelectedIds([]);
-        notify(`Imported "${imported.systemName}"`);
+        notify(`Imported project "${importedProject.name}"`);
       } catch {
         notify('Invalid Taranturtle JSON file');
       }
@@ -643,12 +726,18 @@ export function App() {
             <Hexagon size={17} />
           </div>
 
-          <div style={{ minWidth: 0 }}>
-            <h1 className="tf-brand-title">Taranturtle</h1>
-            <div className="tf-brand-sub" title={system.systemName}>
-              {system.systemName}
-            </div>
-          </div>
+          <h1 className="tf-brand-title">Taranturtle</h1>
+
+          <ProjectSwitcher
+            projects={workspace.projects}
+            activeProjectId={activeProject.id}
+            onSelectProject={handleSelectProject}
+            onOpenNewProject={() => setModal({ kind: 'new_project' })}
+            onDuplicateProject={handleDuplicateProject}
+            onRenameActiveProject={() => setModal({ kind: 'rename_system' })}
+            onDeleteProject={handleDeleteProject}
+            onImportAsNewProject={() => fileInputRef.current?.click()}
+          />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -790,7 +879,7 @@ export function App() {
             {systemMenuOpen && (
               <div
                 className="tf-combo-menu"
-                style={{ left: 'auto', right: 0, width: 248, maxHeight: 360 }}
+                style={{ left: 'auto', right: 0, width: 268, maxHeight: 380 }}
               >
                 <div
                   style={{
@@ -801,33 +890,30 @@ export function App() {
                     borderBottom: '1px solid var(--card-border, #222a38)',
                   }}
                 >
-                  Load System Template
+                  New Project from Template
                 </div>
 
-                <button
-                  type="button"
-                  className="tf-combo-item"
-                  onClick={() => handleLoadTemplate('manufacturing')}
-                >
-                  <span>Precision CNC Manufacturing</span>
-                  <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>6 steps</span>
-                </button>
-                <button
-                  type="button"
-                  className="tf-combo-item"
-                  onClick={() => handleLoadTemplate('business')}
-                >
-                  <span>Enterprise Order-to-Cash</span>
-                  <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>5 steps</span>
-                </button>
-                <button
-                  type="button"
-                  className="tf-combo-item"
-                  onClick={() => handleLoadTemplate('blank')}
-                >
-                  <span>Blank Process System</span>
-                  <span style={{ color: 'var(--muted-foreground, #8b949e)' }}>1 step</span>
-                </button>
+                {TEMPLATE_CATALOG.map((tpl) => (
+                  <button
+                    key={tpl.key}
+                    type="button"
+                    className="tf-combo-item"
+                    onClick={() => handleCreateFromTemplateQuick(tpl.key)}
+                  >
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {tpl.title}
+                    </span>
+                    <span style={{ color: 'var(--muted-foreground, #8b949e)', flexShrink: 0 }}>
+                      {tpl.stepsLabel}
+                    </span>
+                  </button>
+                ))}
 
                 <div
                   style={{ margin: '4px 0', borderTop: '1px solid var(--card-border, #222a38)' }}
@@ -835,7 +921,7 @@ export function App() {
 
                 <button type="button" className="tf-combo-item" onClick={handleExportJson}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    <Download size={13} /> Export System JSON
+                    <Download size={13} /> Export Project JSON
                   </span>
                 </button>
                 <button
@@ -847,7 +933,7 @@ export function App() {
                   }}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    <Upload size={13} /> Import System JSON
+                    <Upload size={13} /> Import JSON as New Project
                   </span>
                 </button>
                 <button
@@ -1095,6 +1181,7 @@ export function App() {
         system={system}
         onClose={() => setModal({ kind: 'none' })}
         onCreateProcess={handleCreateProcess}
+        onCreateProject={handleCreateProject}
         onAddCatalogDirect={(category, name, detail) => {
           if (
             system.catalog.some(

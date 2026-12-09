@@ -949,4 +949,115 @@ textarea {
   background: color-mix(in srgb, var(--primary, #22c55e) 12%, var(--content, #0f131b));
 }
 
+/* Project switcher */
+.tf-project-switcher {
+  position: relative;
+}
+
+.tf-project-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #262e3d);
+  background: var(--content, #0f131b);
+  color: var(--foreground, #e6edf3);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 280px;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.tf-project-trigger:hover,
+.tf-project-trigger.open {
+  border-color: var(--primary, #22c55e);
+  background: var(--secondary, #1f2735);
+}
+
+.tf-project-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tf-project-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--secondary, #1f2735);
+  color: var(--muted-foreground, #8b949e);
+  flex-shrink: 0;
+}
+
+.tf-project-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 340px;
+  max-width: calc(100vw - 24px);
+  background: var(--card, #161b24);
+  border: 1px solid var(--border, #2c3547);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  z-index: 70;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.tf-project-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--card-border, #222a38);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted-foreground, #8b949e);
+}
+
+.tf-project-menu-list {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tf-project-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.tf-project-row:hover {
+  background: var(--secondary, #1f2735);
+}
+
+.tf-project-row.active {
+  background: color-mix(in srgb, var(--primary, #22c55e) 11%, var(--content, #0f131b));
+  border-color: color-mix(in srgb, var(--primary, #22c55e) 45%, var(--border, #262e3d));
+}
+
+.tf-project-menu-foot {
+  padding: 5px;
+  border-top: 1px solid var(--card-border, #222a38);
+  background: var(--content, #0f131b);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
 

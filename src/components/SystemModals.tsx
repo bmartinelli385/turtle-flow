@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Copy, Plus, Trash2, X } from 'lucide-react';
+import { Copy, FolderPlus, Plus, Trash2, X } from 'lucide-react';
+import { TEMPLATE_CATALOG } from '../data/templates';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
 import {
   CATEGORY_META,
@@ -8,6 +9,7 @@ import {
   type CatalogCategory,
   type NewProcessDraft,
   type ProcessSystem,
+  type TemplateKey,
 } from '../types/turtle';
 
 interface SystemModalsProps {
@@ -15,6 +17,7 @@ interface SystemModalsProps {
   system: ProcessSystem;
   onClose: () => void;
   onCreateProcess: (draft: NewProcessDraft) => void;
+  onCreateProject: (params: { name: string; description?: string; templateKey: TemplateKey }) => void;
   onAddCatalogDirect: (category: CatalogCategory, name: string, detail: string) => void;
   onUpdateCatalogItem: (itemId: string, name: string, detail: string) => void;
   onDeleteCatalogItem: (itemId: string) => void;
@@ -28,6 +31,7 @@ export function SystemModals({
   system,
   onClose,
   onCreateProcess,
+  onCreateProject,
   onAddCatalogDirect,
   onUpdateCatalogItem,
   onDeleteCatalogItem,
@@ -43,14 +47,168 @@ export function SystemModals({
   const [newCatalogName, setNewCatalogName] = useState('');
   const [newCatalogDetail, setNewCatalogDetail] = useState('');
   const [systemNameDraft, setSystemNameDraft] = useState(system.systemName);
+  const [projectNameDraft, setProjectNameDraft] = useState('');
+  const [projectDescDraft, setProjectDescDraft] = useState('');
+  const [projectTemplate, setProjectTemplate] = useState<TemplateKey>('blank');
 
   useEffect(() => {
     if (modal.kind === 'rename_system') {
       setSystemNameDraft(system.systemName);
+    } else if (modal.kind === 'new_project') {
+      setProjectNameDraft('');
+      setProjectDescDraft('');
+      setProjectTemplate('blank');
     }
   }, [modal.kind, system.systemName]);
 
   if (modal.kind === 'none') return null;
+
+  if (modal.kind === 'new_project') {
+    const selectedTemplateMeta = TEMPLATE_CATALOG.find((t) => t.key === projectTemplate);
+
+    return (
+      <div className="tf-overlay" onClick={onClose}>
+        <div className="tf-modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+          <div className="tf-drawer-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FolderPlus size={16} style={{ color: 'var(--primary, #22c55e)' }} />
+              <span style={{ fontWeight: 700, fontSize: 14 }}>Create New Project</span>
+            </div>
+            <button type="button" className="tf-icon-btn" onClick={onClose}>
+              <X size={15} />
+            </button>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const resolvedName =
+                projectNameDraft.trim() || selectedTemplateMeta?.title || 'New Project';
+              onCreateProject({
+                name: resolvedName,
+                description: projectDescDraft.trim() || undefined,
+                templateKey: projectTemplate,
+              });
+              onClose();
+            }}
+            style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 12 }}
+          >
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  marginBottom: 4,
+                  color: 'var(--muted-foreground, #8b949e)',
+                }}
+              >
+                Project Name
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={projectNameDraft}
+                onChange={(e) => setProjectNameDraft(e.target.value)}
+                placeholder={selectedTemplateMeta?.title ?? 'e.g., PCBA Line B Operations'}
+                className="tf-input"
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  marginBottom: 4,
+                  color: 'var(--muted-foreground, #8b949e)',
+                }}
+              >
+                Description (optional)
+              </label>
+              <input
+                type="text"
+                value={projectDescDraft}
+                onChange={(e) => setProjectDescDraft(e.target.value)}
+                placeholder="Facility, product family, or audit scope..."
+                className="tf-input"
+              />
+            </div>
+
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  marginBottom: 6,
+                  color: 'var(--muted-foreground, #8b949e)',
+                }}
+              >
+                Starter Template
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {TEMPLATE_CATALOG.map((tpl) => {
+                  const selected = projectTemplate === tpl.key;
+                  return (
+                    <label
+                      key={tpl.key}
+                      className={`tf-choice-card ${selected ? 'selected-green' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="projectTemplate"
+                        checked={selected}
+                        onChange={() => setProjectTemplate(tpl.key)}
+                        style={{ accentColor: 'var(--primary, #22c55e)', marginTop: 2 }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            fontWeight: 600,
+                          }}
+                        >
+                          <span>{tpl.title}</span>
+                          <span
+                            style={{
+                              fontFamily: 'ui-monospace, monospace',
+                              color: 'var(--muted-foreground, #8b949e)',
+                              fontWeight: 500,
+                            }}
+                          >
+                            {tpl.stepsLabel}
+                          </span>
+                        </div>
+                        <div style={{ color: 'var(--muted-foreground, #8b949e)', marginTop: 2 }}>
+                          {tpl.subtitle}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 8,
+                paddingTop: 8,
+                borderTop: '1px solid var(--card-border, #222a38)',
+              }}
+            >
+              <button type="button" className="tf-btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="tf-btn tf-btn-primary">
+                Create Project
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   if (modal.kind === 'new_process') {
     const defaultCode = `P-${String(system.processes.length + 1).padStart(2, '0')}`;
