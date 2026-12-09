@@ -328,7 +328,8 @@ textarea {
   display: none;
 }
 
-.react-flow__edge-interaction {
+.react-flow__edge-interaction,
+.react-flow__edge-path {
   pointer-events: none;
 }
 

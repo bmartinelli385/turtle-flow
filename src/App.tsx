@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { ReactFlowProvider } from '@xyflow/react';
+import { ReactFlowProvider, type Viewport } from '@xyflow/react';
 import {
   BookOpen,
   Cable,
@@ -119,6 +119,28 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const flowViewportByProjectRef = useRef<Record<string, Viewport>>({});
+  const flowPositionsByProjectRef = useRef<
+    Record<string, Record<string, { x: number; y: number }>>
+  >({});
+
+  const getSavedFlowState = useCallback((projectId: string) => {
+    return {
+      viewport: flowViewportByProjectRef.current[projectId],
+      positions: flowPositionsByProjectRef.current[projectId],
+    };
+  }, []);
+
+  const saveFlowViewport = useCallback((projectId: string, viewport: Viewport) => {
+    flowViewportByProjectRef.current[projectId] = viewport;
+  }, []);
+
+  const saveFlowPositions = useCallback(
+    (projectId: string, positions: Record<string, { x: number; y: number }>) => {
+      flowPositionsByProjectRef.current[projectId] = positions;
+    },
+    [],
+  );
 
   useEffect(() => {
     saveProjectsWorkspace(workspace);
@@ -1120,6 +1142,7 @@ export function App() {
           ) : (
             <ReactFlowProvider>
               <FlowCanvas
+                projectId={activeProject.id}
                 system={system}
                 mode={mode}
                 showMode={showMode}
@@ -1129,6 +1152,9 @@ export function App() {
                 utilSelectedIds={utilSelectedIds}
                 utilShowAllCategory={utilShowAllCategory}
                 utilCategory={utilCategory}
+                getSavedFlowState={getSavedFlowState}
+                onSaveFlowViewport={saveFlowViewport}
+                onSaveFlowPositions={saveFlowPositions}
                 onChangeShowMode={setShowMode}
                 onToggleHeatmap={toggleHeatmap}
                 onToggleConnector={toggleConnectorMode}

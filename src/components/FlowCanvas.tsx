@@ -11,6 +11,7 @@ import {
   type EdgeTypes,
   type FinalConnectionState,
   type NodeTypes,
+  type Viewport,
 } from '@xyflow/react';
 import { Cable, ListFilter, X } from 'lucide-react';
 import {
@@ -46,7 +47,58 @@ const EDGE_TYPES: EdgeTypes = {
   animatedFlow: AnimatedFlowEdge,
 };
 
+function extractPositionMap(list: TurtleNode[]): Record<string, { x: number; y: number }> {
+  const map: Record<string, { x: number; y: number }> = {};
+  for (const n of list) {
+    map[n.id] = { x: n.position.x, y: n.position.y };
+  }
+  return map;
+}
+
+function mergePreservedPositions(
+  freshNodes: TurtleNode[],
+  freshEdges: TurtleEdge[],
+  existingPosMap: Record<string, { x: number; y: number }>,
+): TurtleNode[] {
+  const placed: Record<string, { x: number; y: number }> = { ...existingPosMap };
+  const existingCoords = Object.values(existingPosMap);
+
+  let maxX = 0;
+  let avgY = 120;
+  if (existingCoords.length > 0) {
+    maxX = Math.max(...existingCoords.map((p) => p.x));
+    avgY = existingCoords.reduce((acc, p) => acc + p.y, 0) / existingCoords.length;
+  }
+
+  const isOccupied = (x: number, y: number) =>
+    Object.values(placed).some((p) => Math.abs(p.x - x) < 220 && Math.abs(p.y - y) < 140);
+
+  return freshNodes.map((node) => {
+    const known = existingPosMap[node.id];
+    if (known) {
+      return { ...node, position: { x: known.x, y: known.y } };
+    }
+
+    // Place newly added or newly un-hidden node neatly without moving existing nodes
+    const incomingEdge = freshEdges.find((e) => e.target === node.id && placed[e.source]);
+    let candidateX = incomingEdge ? placed[incomingEdge.source].x + 380 : maxX + 380;
+    let candidateY = incomingEdge ? placed[incomingEdge.source].y : Math.round(avgY);
+
+    let guard = 0;
+    while (isOccupied(candidateX, candidateY) && guard < 12) {
+      candidateY += 180;
+      guard += 1;
+    }
+
+    placed[node.id] = { x: candidateX, y: candidateY };
+    maxX = Math.max(maxX, candidateX);
+
+    return { ...node, position: { x: candidateX, y: candidateY } };
+  });
+}
+
 interface FlowCanvasProps {
+  projectId: string;
   system: ProcessSystem;
   mode: WorkspaceMode;
   showMode: NodeShowMode;
@@ -56,6 +108,15 @@ interface FlowCanvasProps {
   utilSelectedIds: string[];
   utilShowAllCategory: boolean;
   utilCategory: UtilCategoryFilter;
+  getSavedFlowState: (projectId: string) => {
+    viewport?: Viewport;
+    positions?: Record<string, { x: number; y: number }>;
+  };
+  onSaveFlowViewport: (projectId: string, viewport: Viewport) => void;
+  onSaveFlowPositions: (
+    projectId: string,
+    positions: Record<string, { x: number; y: number }>,
+  ) => void;
   onChangeShowMode: (mode: NodeShowMode) => void;
   onToggleHeatmap: () => void;
   onToggleConnector: () => void;
@@ -69,6 +130,7 @@ interface FlowCanvasProps {
 }
 
 export function FlowCanvas({
+  projectId,
   system,
   mode,
   showMode,
@@ -78,6 +140,9 @@ export function FlowCanvas({
   utilSelectedIds,
   utilShowAllCategory,
   utilCategory,
+  getSavedFlowState,
+  onSaveFlowViewport,
+  onSaveFlowPositions,
   onChangeShowMode,
   onToggleHeatmap,
   onToggleConnector,
@@ -89,7 +154,7 @@ export function FlowCanvas({
   onConnectUtilization,
   onNotify,
 }: FlowCanvasProps) {
-  const { fitView } = useReactFlow();
+  const { fitView, setViewport, getViewport } = useReactFlow();
   const [nodes, setNodes, onNodesChange] = useNodesState<TurtleNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<TurtleEdge>([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
@@ -98,6 +163,14 @@ export function FlowCanvas({
 
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const layoutRunIdRef = useRef(0);
+  const fitTimerRef = useRef<number | null>(null);
+  const lastContextKeyRef = useRef<string | null>(null);
+  const lastShowModeRef = useRef<NodeShowMode>(showMode);
+  const initialViewportRef = useRef<Viewport | undefined>(
+    mode === 'flow' ? getSavedFlowState(projectId).viewport : undefined,
+  );
+  const hasFittedOrMovedRef = useRef(Boolean(initialViewportRef.current));
+
   const selectedIdRef = useRef(selectedProcessId);
   selectedIdRef.current = selectedProcessId;
 
@@ -110,8 +183,30 @@ export function FlowCanvas({
   const connectorSourceRef = useRef(connectorSource);
   connectorSourceRef.current = connectorSource;
 
+  const nodesRef = useRef<TurtleNode[]>([]);
+  nodesRef.current = nodes;
+
   const edgesRef = useRef<TurtleEdge[]>([]);
   edgesRef.current = edges;
+
+  // Save current Process Flow viewport when unmounting or leaving flow mode
+  useEffect(() => {
+    if (mode !== 'flow') return;
+    return () => {
+      if (hasFittedOrMovedRef.current) {
+        onSaveFlowViewport(projectId, getViewport());
+      }
+    };
+  }, [mode, projectId, getViewport, onSaveFlowViewport]);
+
+  // Clear pending fit timer on unmount
+  useEffect(() => {
+    return () => {
+      if (fitTimerRef.current !== null) {
+        window.clearTimeout(fitTimerRef.current);
+      }
+    };
+  }, []);
 
   // Clear pending wire when switching to utilization mode
   useEffect(() => {
@@ -299,12 +394,43 @@ export function FlowCanvas({
   );
 
   const rebuildGraph = useCallback(
-    async (runElk: boolean) => {
+    async (options?: { forceRelayout?: boolean; forceFit?: boolean }) => {
       const runId = ++layoutRunIdRef.current;
+      const contextKey =
+        mode === 'flow'
+          ? `flow::${projectId}`
+          : `util::${projectId}::${utilCategory}::${utilShowAllCategory}::${utilSelectedIds.join(',')}`;
+
+      const isContextChange = lastContextKeyRef.current !== contextKey;
+      const isShowModeChange =
+        mode === 'flow' &&
+        lastContextKeyRef.current === contextKey &&
+        lastShowModeRef.current !== showMode;
+
+      const scheduleFit = (duration = 240) => {
+        if (fitTimerRef.current !== null) {
+          window.clearTimeout(fitTimerRef.current);
+        }
+        fitTimerRef.current = window.setTimeout(() => {
+          fitTimerRef.current = null;
+          fitView({ padding: 0.16, duration });
+        }, 40);
+      };
 
       if (mode === 'flow') {
         const graph = buildFlowGraph(system, showMode, callbacks, heatmapRef.current);
-        const positioned = runElk ? await layoutWithElk(graph.nodes, graph.edges) : graph.nodes;
+        const saved = getSavedFlowState(projectId);
+        const livePosMap = !isContextChange ? extractPositionMap(nodesRef.current) : {};
+        const existingPosMap = { ...(saved.positions ?? {}), ...livePosMap };
+        const hasExistingPositions = Object.keys(existingPosMap).length > 0;
+
+        const shouldRunElk =
+          Boolean(options?.forceRelayout) || !hasExistingPositions || isShowModeChange;
+
+        const positioned = shouldRunElk
+          ? await layoutWithElk(graph.nodes, graph.edges)
+          : mergePreservedPositions(graph.nodes, graph.edges, existingPosMap);
+
         if (runId !== layoutRunIdRef.current) return;
 
         const highlighted = applyHighlightState(
@@ -325,9 +451,28 @@ export function FlowCanvas({
               },
             }) as TurtleNode,
         );
+
+        lastContextKeyRef.current = contextKey;
+        lastShowModeRef.current = showMode;
+        nodesRef.current = withConnector;
         edgesRef.current = highlighted.edges;
+        onSaveFlowPositions(projectId, extractPositionMap(withConnector));
         setNodes(withConnector);
         setEdges(highlighted.edges);
+
+        if (options?.forceFit) {
+          scheduleFit(260);
+        } else if (isContextChange) {
+          if (saved.viewport) {
+            if (fitTimerRef.current !== null) {
+              window.clearTimeout(fitTimerRef.current);
+              fitTimerRef.current = null;
+            }
+            setViewport(saved.viewport, { duration: 0 });
+          } else {
+            scheduleFit(240);
+          }
+        }
       } else {
         const graph = buildUtilizationGraph(
           system,
@@ -339,16 +484,19 @@ export function FlowCanvas({
         );
         if (runId !== layoutRunIdRef.current) return;
 
+        lastContextKeyRef.current = contextKey;
+        nodesRef.current = graph.nodes;
         edgesRef.current = graph.edges;
         setNodes(graph.nodes);
         setEdges(graph.edges);
-      }
 
-      setTimeout(() => {
-        fitView({ padding: 0.16, duration: 240 });
-      }, 40);
+        if (options?.forceFit || isContextChange) {
+          scheduleFit(240);
+        }
+      }
     },
     [
+      projectId,
       mode,
       system,
       showMode,
@@ -356,14 +504,17 @@ export function FlowCanvas({
       utilSelectedIds,
       utilShowAllCategory,
       utilCategory,
+      getSavedFlowState,
+      onSaveFlowPositions,
       setNodes,
       setEdges,
       fitView,
+      setViewport,
     ],
   );
 
   useEffect(() => {
-    void rebuildGraph(true);
+    void rebuildGraph();
   }, [rebuildGraph]);
 
   useEffect(() => {
@@ -400,16 +551,24 @@ export function FlowCanvas({
 
   const handleTidyUp = useCallback(async () => {
     if (mode === 'utilization') {
-      await rebuildGraph(false);
+      await rebuildGraph({ forceFit: true });
       onNotify('Re-aligned Utilization Connection Graph');
       return;
     }
 
     const laidOut = await layoutWithElk(nodes, edges);
+    nodesRef.current = laidOut;
+    onSaveFlowPositions(projectId, extractPositionMap(laidOut));
     setNodes(laidOut);
-    setTimeout(() => fitView({ padding: 0.16, duration: 260 }), 30);
+    if (fitTimerRef.current !== null) {
+      window.clearTimeout(fitTimerRef.current);
+    }
+    fitTimerRef.current = window.setTimeout(() => {
+      fitTimerRef.current = null;
+      fitView({ padding: 0.16, duration: 260 });
+    }, 30);
     onNotify('Auto-arranged process flow with ELK');
-  }, [mode, nodes, edges, setNodes, fitView, rebuildGraph, onNotify]);
+  }, [projectId, mode, nodes, edges, onSaveFlowPositions, setNodes, fitView, rebuildGraph, onNotify]);
 
   // Exact handle-to-handle drag drop
   const handleConnect = useCallback(
@@ -665,7 +824,21 @@ export function FlowCanvas({
             onOpenFullTurtle(node.id);
           }
         }}
-        fitView
+        onMoveEnd={(_, viewport) => {
+          if (mode === 'flow') {
+            hasFittedOrMovedRef.current = true;
+            onSaveFlowViewport(projectId, viewport);
+          }
+        }}
+        onNodeDragStop={(_, draggedNode) => {
+          if (mode !== 'flow') return;
+          const nextPositions = {
+            ...extractPositionMap(nodesRef.current),
+            [draggedNode.id]: { x: draggedNode.position.x, y: draggedNode.position.y },
+          };
+          onSaveFlowPositions(projectId, nextPositions);
+        }}
+        defaultViewport={initialViewportRef.current}
         minZoom={0.2}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}
