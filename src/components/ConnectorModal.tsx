@@ -1,82 +1,92 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Cable, Link2, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRight, Cable, Link2, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { analyzeSystem } from '../lib/graph';
-import type { ConnectorDraft, ProcessSystem } from '../types/turtle';
+import type { ConnectorDraft, ProcessSystem, WeaveConnectionParams } from '../types/turtle';
 
 interface ConnectorModalProps {
   open: boolean;
   draft: ConnectorDraft | null;
   system: ProcessSystem;
   onClose: () => void;
-  onCreateManualLink: (params: {
-    sourceProcessId: string;
-    sourceOutputId: string;
-    targetProcessId: string;
-    targetInputId: string;
-    label?: string;
-  }) => void;
-  onAddOutputAsTargetInput: (params: {
-    sourceProcessId: string;
-    sourceOutputId: string;
-    targetProcessId: string;
-  }) => void;
+  onWeaveConnection: (params: WeaveConnectionParams) => void;
   onDeleteManualLink: (manualLinkId: string) => void;
 }
 
-type ConnectionAction = 'relate_existing' | 'add_as_input';
+const CREATE_NEW_VALUE = '__create_new__';
 
 export function ConnectorModal({
   open,
   draft,
   system,
   onClose,
-  onCreateManualLink,
-  onAddOutputAsTargetInput,
+  onWeaveConnection,
   onDeleteManualLink,
 }: ConnectorModalProps) {
   const { catalogMap } = useMemo(() => analyzeSystem(system), [system]);
 
   const [sourceProcessId, setSourceProcessId] = useState('');
-  const [sourceOutputId, setSourceOutputId] = useState('');
+  const [sourceOutputChoice, setSourceOutputChoice] = useState<string>(CREATE_NEW_VALUE);
+  const [newOutputName, setNewOutputName] = useState('');
+
   const [targetProcessId, setTargetProcessId] = useState('');
-  const [targetInputId, setTargetInputId] = useState('');
-  const [action, setAction] = useState<ConnectionAction>('relate_existing');
+  const [targetInputChoice, setTargetInputChoice] = useState<string>(CREATE_NEW_VALUE);
+  const [newInputName, setNewInputName] = useState('');
+
+  // When true, the target receives the exact same item as the source output (auto-link)
+  const [linkSameItem, setLinkSameItem] = useState(false);
   const [customLabel, setCustomLabel] = useState('');
 
   useEffect(() => {
     if (!open) return;
 
     const initialSrcProc =
-      system.processes.find((p) => p.id === draft?.sourceProcessId) ?? system.processes[0];
+      system.processes.find((p) => p.id === draft?.sourceProcessId) ??
+      (draft?.targetProcessId
+        ? system.processes.find((p) => p.id !== draft.targetProcessId)
+        : system.processes[0]);
     const initialSrcId = initialSrcProc?.id ?? '';
-    const initialOutId =
-      draft?.sourceOutputId && initialSrcProc?.outputs.includes(draft.sourceOutputId)
-        ? draft.sourceOutputId
-        : (initialSrcProc?.outputs[0] ?? '');
 
     const initialDstProc =
       system.processes.find((p) => p.id === draft?.targetProcessId && p.id !== initialSrcId) ??
       system.processes.find((p) => p.id !== initialSrcId);
     const initialDstId = initialDstProc?.id ?? '';
-    const initialInId =
-      draft?.targetInputId && initialDstProc?.inputs.includes(draft.targetInputId)
+
+    const wantsNewOut = Boolean(draft?.createNewOutput) || !initialSrcProc?.outputs.length;
+    const initialOutChoice = wantsNewOut
+      ? CREATE_NEW_VALUE
+      : draft?.sourceOutputId && initialSrcProc?.outputs.includes(draft.sourceOutputId)
+        ? draft.sourceOutputId
+        : (initialSrcProc?.outputs[0] ?? CREATE_NEW_VALUE);
+
+    const wantsNewIn = Boolean(draft?.createNewInput) || !initialDstProc?.inputs.length;
+    const initialInChoice = wantsNewIn
+      ? CREATE_NEW_VALUE
+      : draft?.targetInputId && initialDstProc?.inputs.includes(draft.targetInputId)
         ? draft.targetInputId
-        : (initialDstProc?.inputs[0] ?? '');
+        : (initialDstProc?.inputs[0] ?? CREATE_NEW_VALUE);
 
     setSourceProcessId(initialSrcId);
-    setSourceOutputId(initialOutId);
+    setSourceOutputChoice(initialOutChoice);
+    setNewOutputName('');
+
     setTargetProcessId(initialDstId);
-    setTargetInputId(initialInId);
+    setTargetInputChoice(initialInChoice);
+    setNewInputName('');
     setCustomLabel('');
 
-    // If user targeted a specific input that differs from source output, default to relating them;
-    // if target has no inputs yet, default to adding the source output as an input on target.
-    if (initialDstProc && initialDstProc.inputs.length === 0) {
-      setAction('add_as_input');
-    } else if (draft?.targetInputId && draft.targetInputId !== initialOutId) {
-      setAction('relate_existing');
+    // Smart default for "same item (auto-link)" vs "separate names (manual link)":
+    // - If both sides are creating new (+ -> +), default to shared auto-linked I/O item.
+    // - If existing Output -> + new Input, default to adding that same Output as Input on Target.
+    // - If + new Output -> existing Input, default to adding that same Input as Output on Source (or let user type).
+    // - If existing Output -> existing Input (different items), default to relating both names manually!
+    if (initialOutChoice === CREATE_NEW_VALUE && initialInChoice === CREATE_NEW_VALUE) {
+      setLinkSameItem(true);
+    } else if (initialOutChoice !== CREATE_NEW_VALUE && initialInChoice === CREATE_NEW_VALUE) {
+      setLinkSameItem(true);
+    } else if (initialOutChoice === CREATE_NEW_VALUE && initialInChoice !== CREATE_NEW_VALUE) {
+      setLinkSameItem(false);
     } else {
-      setAction('relate_existing');
+      setLinkSameItem(false);
     }
   }, [open, draft, system.processes]);
 
@@ -94,12 +104,20 @@ export function ConnectorModal({
     .map((id) => catalogMap[id])
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const selectedOutput = catalogMap[sourceOutputId];
-  const selectedInput = catalogMap[targetInputId];
+  const isCreatingOutput = sourceOutputChoice === CREATE_NEW_VALUE;
+  const isCreatingInput = targetInputChoice === CREATE_NEW_VALUE;
 
-  const targetAlreadyHasOutputAsInput = Boolean(
-    targetProcess && sourceOutputId && targetProcess.inputs.includes(sourceOutputId),
-  );
+  const existingSourceOutput = !isCreatingOutput ? catalogMap[sourceOutputChoice] : undefined;
+  const existingTargetInput = !isCreatingInput ? catalogMap[targetInputChoice] : undefined;
+
+  const resolvedSourceName = isCreatingOutput
+    ? newOutputName.trim()
+    : (existingSourceOutput?.name ?? '');
+  const resolvedTargetName = linkSameItem
+    ? resolvedSourceName
+    : isCreatingInput
+      ? newInputName.trim()
+      : (existingTargetInput?.name ?? '');
 
   const existingManualLinks = (system.manualLinks ?? []).filter((link) => {
     const src = system.processes.find((p) => p.id === link.sourceProcessId);
@@ -110,60 +128,76 @@ export function ConnectorModal({
   const handleSourceProcessChange = (nextProcId: string) => {
     setSourceProcessId(nextProcId);
     const proc = system.processes.find((p) => p.id === nextProcId);
-    setSourceOutputId(proc?.outputs[0] ?? '');
+    if (!isCreatingOutput) {
+      setSourceOutputChoice(proc?.outputs[0] ?? CREATE_NEW_VALUE);
+    }
     if (nextProcId === targetProcessId) {
       const nextTarget = system.processes.find((p) => p.id !== nextProcId);
       setTargetProcessId(nextTarget?.id ?? '');
-      setTargetInputId(nextTarget?.inputs[0] ?? '');
+      if (!isCreatingInput) {
+        setTargetInputChoice(nextTarget?.inputs[0] ?? CREATE_NEW_VALUE);
+      }
     }
   };
 
   const handleTargetProcessChange = (nextProcId: string) => {
     setTargetProcessId(nextProcId);
     const proc = system.processes.find((p) => p.id === nextProcId);
-    const firstInput = proc?.inputs[0] ?? '';
-    setTargetInputId(firstInput);
-    if (!firstInput) {
-      setAction('add_as_input');
+    if (!isCreatingInput) {
+      setTargetInputChoice(proc?.inputs[0] ?? CREATE_NEW_VALUE);
     }
   };
 
-  const canSubmit =
-    Boolean(sourceProcessId && sourceOutputId && targetProcessId && sourceProcessId !== targetProcessId) &&
-    (action === 'add_as_input' ? !targetAlreadyHasOutputAsInput : Boolean(targetInputId));
+  const isValidSource = isCreatingOutput
+    ? newOutputName.trim().length > 0
+    : Boolean(existingSourceOutput);
+  const isValidTarget = linkSameItem
+    ? isValidSource
+    : isCreatingInput
+      ? newInputName.trim().length > 0
+      : Boolean(existingTargetInput);
+
+  const willAutoLink =
+    linkSameItem ||
+    (!isCreatingOutput && !isCreatingInput && sourceOutputChoice === targetInputChoice) ||
+    (resolvedSourceName.length > 0 &&
+      resolvedSourceName.toLowerCase() === resolvedTargetName.toLowerCase());
+
+  const canSubmit = Boolean(
+    sourceProcessId &&
+      targetProcessId &&
+      sourceProcessId !== targetProcessId &&
+      isValidSource &&
+      isValidTarget,
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
 
-    if (action === 'add_as_input') {
-      onAddOutputAsTargetInput({
-        sourceProcessId,
-        sourceOutputId,
-        targetProcessId,
-      });
-    } else {
-      onCreateManualLink({
-        sourceProcessId,
-        sourceOutputId,
-        targetProcessId,
-        targetInputId,
-        label: customLabel.trim() || undefined,
-      });
-    }
+    onWeaveConnection({
+      sourceProcessId,
+      sourceOutputId: isCreatingOutput ? undefined : sourceOutputChoice,
+      newSourceOutputName: isCreatingOutput ? newOutputName.trim() : undefined,
+      targetProcessId,
+      targetInputId: linkSameItem || isCreatingInput ? undefined : targetInputChoice,
+      newTargetInputName: !linkSameItem && isCreatingInput ? newInputName.trim() : undefined,
+      linkSameItem,
+      label: !willAutoLink && customLabel.trim() ? customLabel.trim() : undefined,
+    });
     onClose();
   };
 
   return (
     <div className="tf-overlay" onClick={onClose}>
-      <div className="tf-modal" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+      <div className="tf-modal" style={{ maxWidth: 660 }} onClick={(e) => e.stopPropagation()}>
         <div className="tf-drawer-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Cable size={16} style={{ color: '#c084fc' }} />
             <div>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>Connect Output → Input</div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>Weave Output → Input Connection</div>
               <div style={{ fontSize: 12, color: 'var(--muted-foreground, #8b949e)' }}>
-                Relate differently named items or add the output directly as a target input.
+                Connect existing items or create new Outputs &amp; Inputs directly on both steps.
               </div>
             </div>
           </div>
@@ -183,11 +217,25 @@ export function ConnectorModal({
             fontSize: 12,
           }}
         >
-          {/* Source & Target selectors */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 10, alignItems: 'end' }}>
+          {/* Source & Target Columns */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr auto 1fr',
+              gap: 10,
+              alignItems: 'start',
+            }}
+          >
+            {/* Source Column */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>
-                <label style={{ display: 'block', marginBottom: 4, color: 'var(--muted-foreground, #8b949e)' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: 4,
+                    color: 'var(--muted-foreground, #8b949e)',
+                  }}
+                >
                   Source Process
                 </label>
                 <select
@@ -204,39 +252,76 @@ export function ConnectorModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', marginBottom: 4, color: 'var(--chart-2, #4ade80)', fontWeight: 600 }}>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: 4,
+                    color: 'var(--chart-2, #4ade80)',
+                    fontWeight: 600,
+                  }}
+                >
                   Source Output
                 </label>
-                {sourceOutputs.length === 0 ? (
-                  <div
-                    className="tf-input"
-                    style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}
-                  >
-                    No outputs on this process yet
-                  </div>
-                ) : (
-                  <select
-                    value={sourceOutputId}
-                    onChange={(e) => setSourceOutputId(e.target.value)}
-                    className="tf-input"
-                  >
-                    {sourceOutputs.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <select
+                  value={sourceOutputChoice}
+                  onChange={(e) => setSourceOutputChoice(e.target.value)}
+                  className="tf-input"
+                >
+                  <option value={CREATE_NEW_VALUE}>+ Create new output on {sourceProcess?.code}…</option>
+                  {sourceOutputs.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {isCreatingOutput && (
+                <div>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newOutputName}
+                    onChange={(e) => setNewOutputName(e.target.value)}
+                    placeholder={`New output name for ${sourceProcess?.code ?? 'source'}...`}
+                    className="tf-input"
+                    style={{ borderColor: 'var(--chart-2, #4ade80)' }}
+                  />
+                  {existingTargetInput && !newOutputName.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setNewOutputName(existingTargetInput.name)}
+                      style={{
+                        marginTop: 4,
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--link, #38bdf8)',
+                        cursor: 'pointer',
+                        fontSize: 11,
+                        padding: 0,
+                      }}
+                    >
+                      Use “{existingTargetInput.name}” (auto-link)
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div style={{ paddingBottom: 8, color: '#c084fc' }}>
+            <div style={{ paddingTop: 52, color: willAutoLink ? 'var(--primary, #22c55e)' : '#c084fc' }}>
               <ArrowRight size={18} />
             </div>
 
+            {/* Target Column */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div>
-                <label style={{ display: 'block', marginBottom: 4, color: 'var(--muted-foreground, #8b949e)' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: 4,
+                    color: 'var(--muted-foreground, #8b949e)',
+                  }}
+                >
                   Target Process
                 </label>
                 <select
@@ -253,73 +338,121 @@ export function ConnectorModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', marginBottom: 4, color: 'var(--chart-1, #38bdf8)', fontWeight: 600 }}>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: 4,
+                    color: 'var(--chart-1, #38bdf8)',
+                    fontWeight: 600,
+                  }}
+                >
                   Target Input
                 </label>
-                {targetInputs.length === 0 ? (
-                  <div
-                    className="tf-input"
-                    style={{ color: 'var(--muted-foreground, #8b949e)', fontStyle: 'italic' }}
-                  >
-                    No existing inputs on target
-                  </div>
-                ) : (
-                  <select
-                    value={targetInputId}
-                    onChange={(e) => {
-                      setTargetInputId(e.target.value);
-                      setAction('relate_existing');
-                    }}
-                    disabled={action === 'add_as_input'}
-                    className="tf-input"
-                    style={{ opacity: action === 'add_as_input' ? 0.55 : 1 }}
-                  >
-                    {targetInputs.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <select
+                  value={linkSameItem ? CREATE_NEW_VALUE : targetInputChoice}
+                  disabled={linkSameItem}
+                  onChange={(e) => {
+                    setLinkSameItem(false);
+                    setTargetInputChoice(e.target.value);
+                  }}
+                  className="tf-input"
+                  style={{ opacity: linkSameItem ? 0.6 : 1 }}
+                >
+                  <option value={CREATE_NEW_VALUE}>
+                    + Create new input on {targetProcess?.code}…
+                  </option>
+                  {targetInputs.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              {!linkSameItem && isCreatingInput && (
+                <div>
+                  <input
+                    type="text"
+                    autoFocus={!isCreatingOutput}
+                    value={newInputName}
+                    onChange={(e) => setNewInputName(e.target.value)}
+                    placeholder={`New input name for ${targetProcess?.code ?? 'target'}...`}
+                    className="tf-input"
+                    style={{ borderColor: 'var(--chart-1, #38bdf8)' }}
+                  />
+                  {resolvedSourceName && !newInputName.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setLinkSameItem(true)}
+                      style={{
+                        marginTop: 4,
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--primary, #22c55e)',
+                        cursor: 'pointer',
+                        fontSize: 11,
+                        padding: 0,
+                      }}
+                    >
+                      Match source “{resolvedSourceName}” (auto-link)
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Connection mode cards */}
+          {/* Connection Mode Cards */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ fontWeight: 700, color: 'var(--muted-foreground, #8b949e)' }}>
-              How should these connect?
+              Connection Type
             </div>
 
-            <label
-              className={`tf-choice-card ${action === 'relate_existing' ? 'selected' : ''}`}
-              style={{ opacity: targetInputs.length === 0 ? 0.5 : 1 }}
-            >
+            <label className={`tf-choice-card ${linkSameItem ? 'selected-green' : ''}`}>
               <input
                 type="radio"
-                name="connectAction"
-                checked={action === 'relate_existing'}
-                disabled={targetInputs.length === 0}
-                onChange={() => setAction('relate_existing')}
+                name="weaveMode"
+                checked={linkSameItem}
+                onChange={() => setLinkSameItem(true)}
+                style={{ accentColor: 'var(--primary, #22c55e)', marginTop: 2 }}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                  <Plus size={13} style={{ color: 'var(--primary, #22c55e)' }} />
+                  <span>
+                    Shared I/O Item (Auto-Link) — Add{' '}
+                    {resolvedSourceName ? `“${resolvedSourceName}”` : 'Output'} as Input on{' '}
+                    {targetProcess?.code ?? 'Target'}
+                  </span>
+                </div>
+                <div style={{ color: 'var(--muted-foreground, #8b949e)', marginTop: 3 }}>
+                  {isCreatingOutput
+                    ? `Creates “${resolvedSourceName || 'new item'}” as an Output on ${sourceProcess?.code} and adds the matching Input to ${targetProcess?.code} so they auto-link.`
+                    : `Adds “${resolvedSourceName}” to ${targetProcess?.code}'s Inputs so both processes share the exact item and auto-link.`}
+                </div>
+              </div>
+            </label>
+
+            <label className={`tf-choice-card ${!linkSameItem ? 'selected' : ''}`}>
+              <input
+                type="radio"
+                name="weaveMode"
+                checked={!linkSameItem}
+                onChange={() => setLinkSameItem(false)}
                 style={{ accentColor: '#a855f7', marginTop: 2 }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
                   <Link2 size={13} style={{ color: '#c084fc' }} />
-                  <span>Relate Output → Existing Input (keep both names)</span>
+                  <span>Separate Output &amp; Input Names (Manual Relationship)</span>
                 </div>
                 <div style={{ color: 'var(--muted-foreground, #8b949e)', marginTop: 3 }}>
-                  {selectedOutput && selectedInput ? (
-                    <>
-                      Links <strong>{selectedOutput.name}</strong> →{' '}
-                      <strong>{selectedInput.name}</strong> as a manual relationship even though
-                      their names differ.
-                    </>
-                  ) : (
-                    'Select an existing input on the target process to create a manual relationship.'
-                  )}
+                  Connect{' '}
+                  <strong>{resolvedSourceName || 'source output'}</strong> →{' '}
+                  <strong>{resolvedTargetName || 'target input'}</strong> while keeping separate
+                  names (and creating any new Output/Input you typed above).
                 </div>
-                {action === 'relate_existing' && targetInputs.length > 0 && (
+                {!linkSameItem && !willAutoLink && (
                   <input
                     type="text"
                     value={customLabel}
@@ -331,30 +464,34 @@ export function ConnectorModal({
                 )}
               </div>
             </label>
+          </div>
 
-            <label className={`tf-choice-card ${action === 'add_as_input' ? 'selected-green' : ''}`}>
-              <input
-                type="radio"
-                name="connectAction"
-                checked={action === 'add_as_input'}
-                onChange={() => setAction('add_as_input')}
-                style={{ accentColor: 'var(--primary, #22c55e)', marginTop: 2 }}
-              />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-                  <Plus size={13} style={{ color: 'var(--primary, #22c55e)' }} />
-                  <span>
-                    Add {selectedOutput ? `“${selectedOutput.name}”` : 'Source Output'} as an Input
-                    on {targetProcess?.code ?? 'Target'}
-                  </span>
-                </div>
-                <div style={{ color: 'var(--muted-foreground, #8b949e)', marginTop: 3 }}>
-                  {targetAlreadyHasOutputAsInput
-                    ? `${targetProcess?.code} already has “${selectedOutput?.name}” as an Input (already auto-linked).`
-                    : `Adds “${selectedOutput?.name ?? 'this output'}” to ${targetProcess?.code ?? 'target'}'s Inputs so they auto-link directly.`}
-                </div>
-              </div>
-            </label>
+          {/* Live Weave Preview */}
+          <div className="tf-weave-preview">
+            <Sparkles
+              size={13}
+              style={{ color: willAutoLink ? 'var(--primary, #22c55e)' : '#c084fc', flexShrink: 0 }}
+            />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <span className="tf-node-code">{sourceProcess?.code}</span>{' '}
+              <span style={{ color: 'var(--chart-2, #4ade80)', fontWeight: 600 }}>
+                {isCreatingOutput ? '+ New Output: ' : ''}
+                {resolvedSourceName || '…'}
+              </span>{' '}
+              <span
+                style={{
+                  color: willAutoLink ? 'var(--primary, #22c55e)' : '#c084fc',
+                  fontWeight: 700,
+                }}
+              >
+                {willAutoLink ? '──(Auto-Link)──▶' : '──(Manual)──▶'}
+              </span>{' '}
+              <span className="tf-node-code">{targetProcess?.code}</span>{' '}
+              <span style={{ color: 'var(--chart-1, #38bdf8)', fontWeight: 600 }}>
+                {linkSameItem || isCreatingInput ? '+ New Input: ' : ''}
+                {resolvedTargetName || '…'}
+              </span>
+            </div>
           </div>
 
           <div
@@ -376,18 +513,16 @@ export function ConnectorModal({
               style={{
                 opacity: canSubmit ? 1 : 0.45,
                 cursor: canSubmit ? 'pointer' : 'not-allowed',
-                ...(action === 'relate_existing'
+                ...(!willAutoLink
                   ? { background: '#a855f7', borderColor: '#a855f7', color: '#ffffff' }
                   : {}),
               }}
             >
-              {action === 'add_as_input'
-                ? `Add Input & Auto-Link`
-                : 'Create Manual Relationship'}
+              {willAutoLink ? 'Weave Auto-Link Connection' : 'Weave Manual Relationship'}
             </button>
           </div>
 
-          {/* Existing manual links list for quick management */}
+          {/* Existing manual links list */}
           {existingManualLinks.length > 0 && (
             <div
               style={{

@@ -136,7 +136,8 @@ export function estimateProcessNodeSize(process: ProcessStep, showMode: NodeShow
     return { width: 256, height: 102 };
   }
 
-  const ioRows = Math.max(1, process.inputs.length) + Math.max(1, process.outputs.length);
+  // +2 rows for the inline "+ Add / Connect" input & output handles
+  const ioRows = Math.max(1, process.inputs.length) + Math.max(1, process.outputs.length) + 2;
   if (showMode === 'IO_HANDLES') {
     return { width: 288, height: 112 + ioRows * 28 };
   }
@@ -158,6 +159,8 @@ export interface NodeCallbacks {
   onJumpUtilization: (itemId: string) => void;
   onConnectorPickOutput?: (processId: string, outputId: string) => void;
   onConnectorPickInput?: (processId: string, inputId: string) => void;
+  onConnectorPickNewOutput?: (processId: string) => void;
+  onConnectorPickNewInput?: (processId: string) => void;
   onDeleteManualLink?: (manualLinkId: string) => void;
 }
 
@@ -196,6 +199,8 @@ export function buildFlowGraph(
         connectorSource: null,
         onConnectorPickOutput: callbacks.onConnectorPickOutput,
         onConnectorPickInput: callbacks.onConnectorPickInput,
+        onConnectorPickNewOutput: callbacks.onConnectorPickNewOutput,
+        onConnectorPickNewInput: callbacks.onConnectorPickNewInput,
         onOpenTurtle: callbacks.onOpenTurtle,
         onJumpUtilization: callbacks.onJumpUtilization,
       },

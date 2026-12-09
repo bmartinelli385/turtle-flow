@@ -134,11 +134,13 @@ export function FlowCanvas({
 
   const handleConnectorPickOutput = useCallback(
     (processId: string, outputId: string) => {
-      setConnectorSource({ processId, outputId });
+      setConnectorSource({ processId, outputId, createNewOutput: false });
       const proc = system.processes.find((p) => p.id === processId);
       const outItem = system.catalog.find((c) => c.id === outputId);
       if (proc && outItem) {
-        onNotify(`Connecting from ${proc.code} · "${outItem.name}" — now pick a target process or input`);
+        onNotify(
+          `Connecting from ${proc.code} · "${outItem.name}" — now pick a target input or + Add input`,
+        );
       }
     },
     [system.processes, system.catalog, onNotify],
@@ -155,10 +157,60 @@ export function FlowCanvas({
       onOpenConnectorModal({
         sourceProcessId: src.processId,
         sourceOutputId: src.outputId,
+        createNewOutput: src.createNewOutput,
         targetProcessId,
         targetInputId,
+        createNewInput: false,
       });
       setConnectorSource(null);
+    },
+    [onOpenConnectorModal, onNotify],
+  );
+
+  const handleConnectorPickNewOutput = useCallback(
+    (processId: string) => {
+      const proc = system.processes.find((p) => p.id === processId);
+      if (connectorModeRef.current) {
+        setConnectorSource({ processId, createNewOutput: true });
+        if (proc) {
+          onNotify(
+            `Creating new output from ${proc.code} — now pick a target process, existing input, or + Add input`,
+          );
+        }
+        return;
+      }
+      onOpenConnectorModal({
+        sourceProcessId: processId,
+        createNewOutput: true,
+        createNewInput: true,
+      });
+    },
+    [system.processes, onOpenConnectorModal, onNotify],
+  );
+
+  const handleConnectorPickNewInput = useCallback(
+    (targetProcessId: string) => {
+      const src = connectorSourceRef.current;
+      if (connectorModeRef.current && src) {
+        if (src.processId === targetProcessId) {
+          onNotify('Cannot connect a process to itself');
+          return;
+        }
+        onOpenConnectorModal({
+          sourceProcessId: src.processId,
+          sourceOutputId: src.outputId,
+          createNewOutput: src.createNewOutput,
+          targetProcessId,
+          createNewInput: true,
+        });
+        setConnectorSource(null);
+        return;
+      }
+      onOpenConnectorModal({
+        targetProcessId,
+        createNewOutput: true,
+        createNewInput: true,
+      });
     },
     [onOpenConnectorModal, onNotify],
   );
@@ -169,6 +221,8 @@ export function FlowCanvas({
       onJumpUtilization,
       onConnectorPickOutput: handleConnectorPickOutput,
       onConnectorPickInput: handleConnectorPickInput,
+      onConnectorPickNewOutput: handleConnectorPickNewOutput,
+      onConnectorPickNewInput: handleConnectorPickNewInput,
       onDeleteManualLink,
     }),
     [
@@ -176,6 +230,8 @@ export function FlowCanvas({
       onJumpUtilization,
       handleConnectorPickOutput,
       handleConnectorPickInput,
+      handleConnectorPickNewOutput,
+      handleConnectorPickNewInput,
       onDeleteManualLink,
     ],
   );
@@ -306,18 +362,24 @@ export function FlowCanvas({
           onNotify('Cannot connect a process to itself');
           return;
         }
-        const sourceOutputId = connection.sourceHandle?.startsWith('out-')
-          ? connection.sourceHandle.slice(4)
-          : undefined;
-        const targetInputId = connection.targetHandle?.startsWith('in-')
-          ? connection.targetHandle.slice(3)
-          : undefined;
+        const createNewOutput = connection.sourceHandle === 'out-new';
+        const createNewInput = connection.targetHandle === 'in-new';
+        const sourceOutputId =
+          !createNewOutput && connection.sourceHandle?.startsWith('out-')
+            ? connection.sourceHandle.slice(4)
+            : undefined;
+        const targetInputId =
+          !createNewInput && connection.targetHandle?.startsWith('in-')
+            ? connection.targetHandle.slice(3)
+            : undefined;
 
         onOpenConnectorModal({
           sourceProcessId: connection.source,
           sourceOutputId,
+          createNewOutput,
           targetProcessId: connection.target,
           targetInputId,
+          createNewInput,
         });
       }
     },
@@ -341,13 +403,18 @@ export function FlowCanvas({
             {sourceProcObj ? (
               <>
                 <strong>From {sourceProcObj.code}</strong>
-                {sourceOutObj ? ` · ${sourceOutObj.name}` : ''} → Click a target process or one of
-                its <strong>Input</strong> rows
+                {connectorSource?.createNewOutput
+                  ? ' · + New Output'
+                  : sourceOutObj
+                    ? ` · ${sourceOutObj.name}`
+                    : ''}{' '}
+                → Click a target <strong>Input</strong>, <strong>+ Add input</strong>, or process
               </>
             ) : (
               <>
-                <strong>Connector Tool:</strong> Click an <strong>Output</strong> row (or process)
-                to start, or drag any green output handle to a blue input handle
+                <strong>Connector Tool:</strong> Click an existing <strong>Output</strong> or{' '}
+                <strong>+ Add output</strong> (or drag any dot / <strong>+</strong> handle) to
+                weave connections
               </>
             )}
           </div>
@@ -360,6 +427,7 @@ export function FlowCanvas({
                 onOpenConnectorModal({
                   sourceProcessId: connectorSource?.processId ?? selectedProcessId ?? undefined,
                   sourceOutputId: connectorSource?.outputId,
+                  createNewOutput: connectorSource?.createNewOutput,
                 })
               }
             >
@@ -403,6 +471,7 @@ export function FlowCanvas({
               setConnectorSource({
                 processId: node.id,
                 outputId: proc?.outputs[0],
+                createNewOutput: !proc?.outputs.length,
               });
               if (proc) {
                 onNotify(`Selected source ${proc.code} — now click a target process or input row`);
@@ -416,6 +485,7 @@ export function FlowCanvas({
             onOpenConnectorModal({
               sourceProcessId: connectorSource.processId,
               sourceOutputId: connectorSource.outputId,
+              createNewOutput: connectorSource.createNewOutput,
               targetProcessId: node.id,
             });
             setConnectorSource(null);

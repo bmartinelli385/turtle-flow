@@ -1,5 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { ArrowRight, FileText, Flame, Gauge, Layers, Maximize2, Users, Wrench } from 'lucide-react';
+import { ArrowRight, FileText, Flame, Gauge, Layers, Maximize2, Plus, Users, Wrench } from 'lucide-react';
 import { inputHandleId, outputHandleId } from '../lib/graph';
 import { CATEGORY_META, OUTPUT_COLOR, type ProcessNodeData } from '../types/turtle';
 
@@ -21,6 +21,8 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
     connectorSource,
     onConnectorPickOutput,
     onConnectorPickInput,
+    onConnectorPickNewOutput,
+    onConnectorPickNewInput,
     onOpenTurtle,
     onJumpUtilization,
   } = data;
@@ -248,6 +250,28 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 );
               })
             )}
+
+            <div
+              className={`tf-io-row tf-io-add-row nodrag ${canPickInputHere ? 'connect-target' : ''}`}
+              title="Drop a connection here or click + to add a new Input"
+              onClick={(e) => {
+                e.stopPropagation();
+                onConnectorPickNewInput?.(process.id);
+              }}
+            >
+              <Handle
+                id="in-new"
+                type="target"
+                position={Position.Left}
+                className="tf-handle-add"
+              >
+                <Plus size={9} strokeWidth={3} style={{ pointerEvents: 'none' }} />
+              </Handle>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Plus size={11} />
+                <span>Add / connect input</span>
+              </span>
+            </div>
           </div>
 
           <div className="tf-node-section">
@@ -311,6 +335,28 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
                 );
               })
             )}
+
+            <div
+              className={`tf-io-row tf-io-add-row tf-io-add-out nodrag ${connectorMode ? 'connect-source' : ''} ${Boolean(connectorMode && connectorSource?.processId === process.id && connectorSource?.createNewOutput) ? 'connect-selected' : ''}`}
+              title="Drag from + handle or click to create a new Output & connect it"
+              onClick={(e) => {
+                e.stopPropagation();
+                onConnectorPickNewOutput?.(process.id);
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Plus size={11} />
+                <span>Add / connect output</span>
+              </span>
+              <Handle
+                id="out-new"
+                type="source"
+                position={Position.Right}
+                className="tf-handle-add tf-handle-add-out"
+              >
+                <Plus size={9} strokeWidth={3} style={{ pointerEvents: 'none' }} />
+              </Handle>
+            </div>
           </div>
         </>
       )}

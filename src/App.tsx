@@ -53,6 +53,7 @@ import {
   type UtilCategoryFilter,
   type UtilSortMode,
   type UtilizationViewMode,
+  type WeaveConnectionParams,
   type WorkspaceMode,
 } from './types/turtle';
 
@@ -302,14 +303,8 @@ export function App() {
     setConnectorModalOpen(true);
   }, []);
 
-  const handleCreateManualLink = useCallback(
-    (params: {
-      sourceProcessId: string;
-      sourceOutputId: string;
-      targetProcessId: string;
-      targetInputId: string;
-      label?: string;
-    }) => {
+  const handleWeaveConnection = useCallback(
+    (params: WeaveConnectionParams) => {
       if (params.sourceProcessId === params.targetProcessId) {
         notify('Cannot connect a process to itself');
         return;
@@ -318,43 +313,79 @@ export function App() {
       setSystem((prev) => {
         const srcProc = prev.processes.find((p) => p.id === params.sourceProcessId);
         const dstProc = prev.processes.find((p) => p.id === params.targetProcessId);
-        const outItem = prev.catalog.find((c) => c.id === params.sourceOutputId);
-        const inItem = prev.catalog.find((c) => c.id === params.targetInputId);
-        if (!srcProc || !dstProc || !outItem || !inItem) return prev;
+        if (!srcProc || !dstProc) return prev;
 
-        if (params.sourceOutputId === params.targetInputId) {
-          notify(`Already auto-linked via "${outItem.name}"`);
-          return prev;
-        }
+        let nextCatalog = prev.catalog;
 
-        const existing = (prev.manualLinks ?? []).some(
-          (l) =>
-            l.sourceProcessId === params.sourceProcessId &&
-            l.sourceOutputId === params.sourceOutputId &&
-            l.targetProcessId === params.targetProcessId &&
-            l.targetInputId === params.targetInputId,
-        );
-        if (existing) {
-          notify('That manual relationship already exists');
-          return prev;
-        }
-
-        const nextLink: ManualLink = {
-          id: createId('ml'),
-          sourceProcessId: params.sourceProcessId,
-          sourceOutputId: params.sourceOutputId,
-          targetProcessId: params.targetProcessId,
-          targetInputId: params.targetInputId,
-          label: params.label,
+        const resolveOrCreateIo = (existingId?: string, newName?: string) => {
+          if (existingId) {
+            const found = nextCatalog.find((c) => c.id === existingId);
+            if (found) return found;
+          }
+          const trimmed = newName?.trim();
+          if (!trimmed) return undefined;
+          const byName = nextCatalog.find(
+            (c) => c.category === 'io' && c.name.toLowerCase() === trimmed.toLowerCase(),
+          );
+          if (byName) return byName;
+          const created = {
+            id: createId('io'),
+            category: 'io' as const,
+            name: trimmed,
+            detail: '',
+          };
+          nextCatalog = [...nextCatalog, created];
+          return created;
         };
 
-        notify(
-          `Related ${srcProc.code} "${outItem.name}" → ${dstProc.code} "${inItem.name}"`,
-        );
+        const outItem = resolveOrCreateIo(params.sourceOutputId, params.newSourceOutputName);
+        if (!outItem) return prev;
+
+        const inItem = params.linkSameItem
+          ? outItem
+          : resolveOrCreateIo(params.targetInputId, params.newTargetInputName);
+        if (!inItem) return prev;
+
+        const nextProcesses = prev.processes.map((proc) => {
+          if (proc.id === srcProc.id && !proc.outputs.includes(outItem.id)) {
+            return { ...proc, outputs: [...proc.outputs, outItem.id] };
+          }
+          if (proc.id === dstProc.id && !proc.inputs.includes(inItem.id)) {
+            return { ...proc, inputs: [...proc.inputs, inItem.id] };
+          }
+          return proc;
+        });
+
+        let nextManualLinks = prev.manualLinks ?? [];
+        if (outItem.id !== inItem.id) {
+          const alreadyExists = nextManualLinks.some(
+            (l) =>
+              l.sourceProcessId === srcProc.id &&
+              l.sourceOutputId === outItem.id &&
+              l.targetProcessId === dstProc.id &&
+              l.targetInputId === inItem.id,
+          );
+          if (!alreadyExists) {
+            const nextLink: ManualLink = {
+              id: createId('ml'),
+              sourceProcessId: srcProc.id,
+              sourceOutputId: outItem.id,
+              targetProcessId: dstProc.id,
+              targetInputId: inItem.id,
+              label: params.label,
+            };
+            nextManualLinks = [...nextManualLinks, nextLink];
+          }
+          notify(`Wove ${srcProc.code} "${outItem.name}" → ${dstProc.code} "${inItem.name}"`);
+        } else {
+          notify(`Wove "${outItem.name}" (${srcProc.code} → ${dstProc.code} auto-linked)`);
+        }
 
         return {
           ...prev,
-          manualLinks: [...(prev.manualLinks ?? []), nextLink],
+          catalog: nextCatalog,
+          processes: nextProcesses,
+          manualLinks: nextManualLinks,
         };
       });
     },
@@ -370,13 +401,6 @@ export function App() {
       notify('Removed manual relationship');
     },
     [notify],
-  );
-
-  const handleAddOutputAsTargetInput = useCallback(
-    (params: { sourceProcessId: string; sourceOutputId: string; targetProcessId: string }) => {
-      handleAddOrLinkItem(params.targetProcessId, 'inputs', '', params.sourceOutputId);
-    },
-    [handleAddOrLinkItem],
   );
 
   const handleToggleMatrixAssignment = useCallback(
@@ -1159,8 +1183,7 @@ export function App() {
         draft={connectorDraft}
         system={system}
         onClose={() => setConnectorModalOpen(false)}
-        onCreateManualLink={handleCreateManualLink}
-        onAddOutputAsTargetInput={handleAddOutputAsTargetInput}
+        onWeaveConnection={handleWeaveConnection}
         onDeleteManualLink={handleDeleteManualLink}
       />
 

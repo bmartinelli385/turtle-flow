@@ -178,6 +178,7 @@ export interface CatalogUsage {
 export interface ConnectorSource {
   processId: string;
   outputId?: string;
+  createNewOutput?: boolean;
 }
 
 export interface ConnectorDraft {
@@ -185,6 +186,25 @@ export interface ConnectorDraft {
   sourceOutputId?: string;
   targetProcessId?: string;
   targetInputId?: string;
+  createNewOutput?: boolean;
+  createNewInput?: boolean;
+}
+
+export interface WeaveConnectionParams {
+  sourceProcessId: string;
+  /** Existing catalog ID to use as source output, or undefined when creating/matching by name */
+  sourceOutputId?: string;
+  /** New (or existing-by-name) output name when creating an output on sourceProcess */
+  newSourceOutputName?: string;
+  targetProcessId: string;
+  /** Existing catalog ID to use as target input, or undefined when creating/matching */
+  targetInputId?: string;
+  /** New (or existing-by-name) input name when creating an input on targetProcess */
+  newTargetInputName?: string;
+  /** When true, reuse the resolved source output item as target input (auto-link) */
+  linkSameItem?: boolean;
+  /** Optional custom label when creating a manual cross-name link */
+  label?: string;
 }
 
 import type { HeatAuraMetrics } from '../lib/heatmap';
@@ -204,6 +224,8 @@ export interface ProcessNodeData extends Record<string, unknown> {
   connectorSource?: ConnectorSource | null;
   onConnectorPickOutput?: (processId: string, outputId: string) => void;
   onConnectorPickInput?: (processId: string, inputId: string) => void;
+  onConnectorPickNewOutput?: (processId: string) => void;
+  onConnectorPickNewInput?: (processId: string) => void;
   onOpenTurtle: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
 }

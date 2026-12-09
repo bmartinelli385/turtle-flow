@@ -328,6 +328,10 @@ textarea {
   display: none;
 }
 
+.react-flow__edge-interaction {
+  pointer-events: none;
+}
+
 .tf-node {
   width: 286px;
   background: var(--card, #161b24);
@@ -1058,6 +1062,75 @@ textarea {
   flex-direction: column;
   gap: 2px;
 }
+
+/* Inline + Add / Connect handles on process nodes */
+.tf-io-add-row {
+  color: var(--muted-foreground, #8b949e);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  border-top: 1px dashed color-mix(in srgb, var(--border, #262e3d) 65%, transparent);
+  margin-top: 2px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.tf-io-add-row:hover {
+  color: var(--chart-1, #38bdf8);
+  background: color-mix(in srgb, var(--chart-1, #38bdf8) 12%, transparent);
+}
+
+.tf-io-add-row.tf-io-add-out {
+  justify-content: flex-end;
+}
+
+.tf-io-add-row.tf-io-add-out:hover {
+  color: var(--chart-2, #4ade80);
+  background: color-mix(in srgb, var(--chart-2, #4ade80) 12%, transparent);
+}
+
+.tf-handle-add {
+  width: 15px !important;
+  height: 15px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid var(--chart-1, #38bdf8) !important;
+  background: var(--card, #161b24) !important;
+  color: var(--chart-1, #38bdf8) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.tf-handle-add:hover {
+  transform: scale(1.18);
+  background: var(--chart-1, #38bdf8) !important;
+  color: #06120b !important;
+}
+
+.tf-handle-add-out {
+  border-color: var(--chart-2, #4ade80) !important;
+  color: var(--chart-2, #4ade80) !important;
+}
+
+.tf-handle-add-out:hover {
+  background: var(--chart-2, #4ade80) !important;
+  color: #06120b !important;
+}
+
+.tf-weave-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--content, #0f131b);
+  border: 1px solid var(--card-border, #222a38);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 
 
 
