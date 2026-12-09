@@ -27,6 +27,7 @@ import type {
 } from '../types/turtle';
 import { AnimatedFlowEdge, FlowSvgDefs } from './AnimatedFlowEdge';
 import { DiagramToolbar } from './DiagramToolbar';
+import { HeatmapLegend } from './HeatmapLegend';
 import { ProcessTurtleNode } from './ProcessTurtleNode';
 import { ResourceHubNode } from './ResourceHubNode';
 
@@ -43,11 +44,13 @@ interface FlowCanvasProps {
   system: ProcessSystem;
   mode: WorkspaceMode;
   showMode: NodeShowMode;
+  heatmapEnabled: boolean;
   selectedProcessId: string | null;
   utilSelectedIds: string[];
   utilShowAllCategory: boolean;
   utilCategory: UtilCategoryFilter;
   onChangeShowMode: (mode: NodeShowMode) => void;
+  onToggleHeatmap: () => void;
   onSelectProcess: (processId: string) => void;
   onOpenFullTurtle: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
@@ -59,11 +62,13 @@ export function FlowCanvas({
   system,
   mode,
   showMode,
+  heatmapEnabled,
   selectedProcessId,
   utilSelectedIds,
   utilShowAllCategory,
   utilCategory,
   onChangeShowMode,
+  onToggleHeatmap,
   onSelectProcess,
   onOpenFullTurtle,
   onJumpUtilization,
@@ -78,6 +83,9 @@ export function FlowCanvas({
   const layoutRunIdRef = useRef(0);
   const selectedIdRef = useRef(selectedProcessId);
   selectedIdRef.current = selectedProcessId;
+
+  const heatmapRef = useRef(heatmapEnabled);
+  heatmapRef.current = heatmapEnabled;
 
   const edgesRef = useRef<TurtleEdge[]>([]);
   edgesRef.current = edges;
@@ -95,7 +103,7 @@ export function FlowCanvas({
       const runId = ++layoutRunIdRef.current;
 
       if (mode === 'flow') {
-        const graph = buildFlowGraph(system, showMode, callbacks);
+        const graph = buildFlowGraph(system, showMode, callbacks, heatmapRef.current);
         const positioned = runElk ? await layoutWithElk(graph.nodes, graph.edges) : graph.nodes;
         if (runId !== layoutRunIdRef.current) return;
 
@@ -116,6 +124,7 @@ export function FlowCanvas({
           utilShowAllCategory,
           utilCategory,
           callbacks,
+          heatmapRef.current,
         );
         if (runId !== layoutRunIdRef.current) return;
 
@@ -145,6 +154,21 @@ export function FlowCanvas({
   useEffect(() => {
     void rebuildGraph(true);
   }, [rebuildGraph]);
+
+  useEffect(() => {
+    setNodes((prevNodes) =>
+      prevNodes.map(
+        (node) =>
+          ({
+            ...node,
+            data: {
+              ...node.data,
+              heatmapEnabled,
+            },
+          }) as TurtleNode,
+      ),
+    );
+  }, [heatmapEnabled, setNodes]);
 
   useEffect(() => {
     const activeSelection = mode === 'flow' ? selectedProcessId : null;
@@ -181,6 +205,11 @@ export function FlowCanvas({
   return (
     <div className="tf-canvas-wrap">
       <FlowSvgDefs />
+      {heatmapEnabled && (
+        <div className="tf-heatmap-overlay">
+          <HeatmapLegend />
+        </div>
+      )}
       <ReactFlow<TurtleNode, TurtleEdge>
         nodes={nodes}
         edges={edges}
@@ -215,21 +244,30 @@ export function FlowCanvas({
         <MiniMap
           pannable
           zoomable
+          maskColor="rgba(13, 17, 23, 0.72)"
           style={{
             background: 'var(--card, #141922)',
             border: '1px solid var(--border, #262e3d)',
             borderRadius: 8,
           }}
-          nodeColor={(node) =>
-            node.id.startsWith('hub::') ? 'var(--chart-4, #34d399)' : 'var(--primary, #22c55e)'
-          }
+          nodeColor={(node) => {
+            const heat = node.data?.heatMetrics as { color?: { hex?: string } } | undefined;
+            if (heatmapEnabled && heat?.color?.hex) {
+              return heat.color.hex;
+            }
+            return node.id.startsWith('hub::')
+              ? 'var(--chart-4, #34d399)'
+              : 'var(--primary, #22c55e)';
+          }}
         />
       </ReactFlow>
 
       <DiagramToolbar
         mode={mode}
         showMode={showMode}
+        heatmapEnabled={heatmapEnabled}
         onChangeShowMode={onChangeShowMode}
+        onToggleHeatmap={onToggleHeatmap}
         onTidyUp={() => void handleTidyUp()}
       />
     </div>

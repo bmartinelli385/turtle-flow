@@ -1,18 +1,22 @@
 import { useReactFlow, useStore } from '@xyflow/react';
-import { Maximize, Minus, Plus, Sparkles } from 'lucide-react';
+import { Flame, Maximize, Minus, Plus, Sparkles } from 'lucide-react';
 import type { NodeShowMode, WorkspaceMode } from '../types/turtle';
 
 interface DiagramToolbarProps {
   mode: WorkspaceMode;
   showMode: NodeShowMode;
+  heatmapEnabled: boolean;
   onChangeShowMode: (mode: NodeShowMode) => void;
+  onToggleHeatmap: () => void;
   onTidyUp: () => void;
 }
 
 export function DiagramToolbar({
   mode,
   showMode,
+  heatmapEnabled,
   onChangeShowMode,
+  onToggleHeatmap,
   onTidyUp,
 }: DiagramToolbarProps) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
@@ -72,6 +76,18 @@ export function DiagramToolbar({
       >
         <Sparkles size={13} />
         <span>Tidy Up</span>
+      </button>
+
+      <button
+        type="button"
+        className={`tf-btn ${heatmapEnabled ? 'tf-btn-heatmap-active' : ''}`}
+        style={{ padding: '4px 8px' }}
+        aria-pressed={heatmapEnabled}
+        title="Toggle relationship & item-count Heatmap aura"
+        onClick={onToggleHeatmap}
+      >
+        <Flame size={13} />
+        <span>Heatmap</span>
       </button>
 
       {mode === 'flow' && (

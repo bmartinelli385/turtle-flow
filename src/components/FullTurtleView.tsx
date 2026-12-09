@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Network, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Flame, Network, Plus, X } from 'lucide-react';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
+import { computeSystemHeatmap, computeTurtleBoxHeatmaps } from '../lib/heatmap';
 import {
   CATEGORY_META,
   OUTPUT_COLOR,
@@ -11,10 +12,12 @@ import {
   type TurtleLegField,
 } from '../types/turtle';
 import { GrowingMenuCombo } from './GrowingMenuCombo';
+import { HeatmapLegend } from './HeatmapLegend';
 
 interface FullTurtleViewProps {
   system: ProcessSystem;
   process: ProcessStep | null;
+  heatmapEnabled: boolean;
   onBackToCanvas: () => void;
   onSelectProcess: (processId: string) => void;
   onUpdateField: <K extends keyof ProcessStep>(
@@ -36,6 +39,7 @@ interface FullTurtleViewProps {
 export function FullTurtleView({
   system,
   process,
+  heatmapEnabled,
   onBackToCanvas,
   onSelectProcess,
   onUpdateField,
@@ -63,6 +67,9 @@ export function FullTurtleView({
   }
 
   const { catalogMap, producersByItem, consumersByItem, links } = analyzeSystem(system);
+  const systemHeatmap = heatmapEnabled ? computeSystemHeatmap(system) : null;
+  const shellHeat = systemHeatmap?.byProcessId[process.id];
+  const boxHeatmaps = heatmapEnabled ? computeTurtleBoxHeatmaps(system, process) : null;
 
   const upstreamProcesses = Array.from(
     new Map(
@@ -89,9 +96,20 @@ export function FullTurtleView({
     const category = fieldToCategory(field);
     const color = field === 'outputs' ? OUTPUT_COLOR : CATEGORY_META[category].colorExpr;
     const assignedIds = process[field];
+    const boxHeat = boxHeatmaps?.[field];
 
     return (
-      <section className={`tf-card ${gridClass}`}>
+      <section
+        className={`tf-card ${gridClass}`}
+        style={
+          heatmapEnabled && boxHeat
+            ? {
+                borderColor: boxHeat.color.hex,
+                boxShadow: boxHeat.boxShadow,
+              }
+            : undefined
+        }
+      >
         <div
           style={{
             display: 'flex',
@@ -111,7 +129,25 @@ export function FullTurtleView({
               {subtitle}
             </div>
           </div>
-          <span className="tf-node-badge">{assignedIds.length}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            {heatmapEnabled && boxHeat && (
+              <span
+                className="tf-heat-badge"
+                title={`Heatmap (${boxHeat.color.tier}): ${boxHeat.relationships} relationships, ${boxHeat.itemCount} items`}
+                style={{
+                  borderColor: boxHeat.color.rgba(0.65),
+                  background: boxHeat.color.rgba(0.16),
+                  color: boxHeat.color.hex,
+                }}
+              >
+                <Flame size={10} />
+                <span>
+                  {boxHeat.relationships}r · {boxHeat.itemCount}i
+                </span>
+              </span>
+            )}
+            <span className="tf-node-badge">{assignedIds.length}</span>
+          </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -322,7 +358,8 @@ export function FullTurtleView({
           <span>Back to Interactive Flow Canvas</span>
         </button>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12 }}>
+          {heatmapEnabled && <HeatmapLegend compact />}
           <div
             style={{
               display: 'flex',
@@ -397,7 +434,17 @@ export function FullTurtleView({
         {renderLegBox('tf-t-ppl', 'people', 'Who — People', 'Roles, skills, training required')}
         {renderLegBox('tf-t-in', 'inputs', 'Inputs', 'What starts the process (auto-links)')}
 
-        <section className="tf-card tf-shell-card tf-t-shl">
+        <section
+          className="tf-card tf-shell-card tf-t-shl"
+          style={
+            heatmapEnabled && shellHeat
+              ? {
+                  borderColor: shellHeat.color.hex,
+                  boxShadow: shellHeat.boxShadow,
+                }
+              : undefined
+          }
+        >
           <div
             style={{
               display: 'flex',
@@ -408,7 +455,7 @@ export function FullTurtleView({
               borderBottom: '1px solid var(--card-border, #222a38)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span
                 style={{
                   fontSize: 12,
@@ -429,6 +476,22 @@ export function FullTurtleView({
                 className="tf-input"
                 style={{ width: 82, fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}
               />
+              {heatmapEnabled && shellHeat && (
+                <span
+                  className="tf-heat-badge"
+                  title={`Heatmap (${shellHeat.color.tier}): ${shellHeat.relationships} relationships, ${shellHeat.itemCount} total items`}
+                  style={{
+                    borderColor: shellHeat.color.rgba(0.65),
+                    background: shellHeat.color.rgba(0.16),
+                    color: shellHeat.color.hex,
+                  }}
+                >
+                  <Flame size={11} />
+                  <span>
+                    {shellHeat.relationships}r · {shellHeat.itemCount}i
+                  </span>
+                </span>
+              )}
             </div>
 
             <select

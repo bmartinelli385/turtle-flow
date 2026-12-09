@@ -149,6 +149,8 @@ export interface CatalogUsage {
   total: number;
 }
 
+import type { HeatAuraMetrics } from '../lib/heatmap';
+
 export interface ProcessNodeData extends Record<string, unknown> {
   process: ProcessStep;
   catalogMap: Record<string, CatalogItem>;
@@ -158,6 +160,8 @@ export interface ProcessNodeData extends Record<string, unknown> {
   isActiveHighlighted: boolean;
   isHighlighted: boolean;
   isDimmed: boolean;
+  heatmapEnabled?: boolean;
+  heatMetrics?: HeatAuraMetrics;
   onOpenTurtle: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
 }
@@ -169,6 +173,8 @@ export interface ResourceHubNodeData extends Record<string, unknown> {
   isActiveHighlighted: boolean;
   isHighlighted: boolean;
   isDimmed: boolean;
+  heatmapEnabled?: boolean;
+  heatMetrics?: HeatAuraMetrics;
 }
 
 export interface AnimatedEdgeData extends Record<string, unknown> {

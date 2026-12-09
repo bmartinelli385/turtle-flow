@@ -5,6 +5,7 @@ import {
   Download,
   EllipsisVertical,
   FileText,
+  Flame,
   Hexagon,
   LayoutGrid,
   Network,
@@ -78,6 +79,7 @@ export function App() {
   const [flowView, setFlowView] = useState<FlowViewMode>('canvas');
   const [utilView, setUtilView] = useState<UtilizationViewMode>('graph');
   const [showMode, setShowMode] = useState<NodeShowMode>('IO_HANDLES');
+  const [heatmapEnabled, setHeatmapEnabled] = useState(false);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(
@@ -134,6 +136,18 @@ export function App() {
     }
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+
+  const toggleHeatmap = useCallback(() => {
+    setHeatmapEnabled((prev) => {
+      const next = !prev;
+      notify(
+        next
+          ? 'Heatmap ON — color by relationships, aura size by item count'
+          : 'Heatmap OFF',
+      );
+      return next;
+    });
+  }, [notify]);
 
   const selectedProcess = useMemo(
     () => system.processes.find((p) => p.id === selectedProcessId) ?? system.processes[0] ?? null,
@@ -588,6 +602,17 @@ export function App() {
         <div className="tf-actions">
           <button
             type="button"
+            className={`tf-btn ${heatmapEnabled ? 'tf-btn-heatmap-active' : ''}`}
+            aria-pressed={heatmapEnabled}
+            title="Toggle Heatmap aura (color = relationships, aura size = item count)"
+            onClick={toggleHeatmap}
+          >
+            <Flame size={13} />
+            <span>Heatmap</span>
+          </button>
+
+          <button
+            type="button"
             className="tf-btn"
             title="Quick search (Cmd/Ctrl + K)"
             onClick={() => setQuickSearchOpen(true)}
@@ -719,6 +744,7 @@ export function App() {
           open={leftSidebarOpen}
           mode={mode}
           system={system}
+          heatmapEnabled={heatmapEnabled}
           selectedProcessId={selectedProcess?.id ?? null}
           processSearch={processSearch}
           onProcessSearchChange={setProcessSearch}
@@ -817,6 +843,7 @@ export function App() {
             <FullTurtleView
               system={system}
               process={selectedProcess}
+              heatmapEnabled={heatmapEnabled}
               onBackToCanvas={() => setFlowView('canvas')}
               onSelectProcess={(id) => setSelectedProcessId(id)}
               onUpdateField={handleUpdateField}
@@ -845,11 +872,13 @@ export function App() {
                 system={system}
                 mode={mode}
                 showMode={showMode}
+                heatmapEnabled={heatmapEnabled}
                 selectedProcessId={selectedProcess?.id ?? null}
                 utilSelectedIds={utilSelectedIds}
                 utilShowAllCategory={utilShowAllCategory}
                 utilCategory={utilCategory}
                 onChangeShowMode={setShowMode}
+                onToggleHeatmap={toggleHeatmap}
                 onSelectProcess={(id) => {
                   setSelectedProcessId(id);
                   setInspectorOpen(true);

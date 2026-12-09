@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
+import { computeSystemHeatmap } from './heatmap';
 import {
   CATEGORY_META,
   nonIoCategoryToField,
@@ -133,8 +134,10 @@ export function buildFlowGraph(
   system: ProcessSystem,
   showMode: NodeShowMode,
   callbacks: NodeCallbacks,
+  heatmapEnabled = false,
 ): { nodes: TurtleNode[]; edges: TurtleEdge[] } {
   const { catalogMap, links } = analyzeSystem(system);
+  const heatmap = computeSystemHeatmap(system);
 
   const nodes: TurtleNode[] = system.processes.map((process, index) => {
     const measured = estimateProcessNodeSize(process, showMode);
@@ -154,6 +157,8 @@ export function buildFlowGraph(
         isActiveHighlighted: false,
         isHighlighted: false,
         isDimmed: false,
+        heatmapEnabled,
+        heatMetrics: heatmap.byProcessId[process.id],
         onOpenTurtle: callbacks.onOpenTurtle,
         onJumpUtilization: callbacks.onJumpUtilization,
       },
@@ -224,8 +229,10 @@ export function buildUtilizationGraph(
   showAllCategory: boolean,
   categoryFilter: UtilCategoryFilter,
   callbacks: NodeCallbacks,
+  heatmapEnabled = false,
 ): { nodes: TurtleNode[]; edges: TurtleEdge[] } {
   const { catalogMap } = analyzeSystem(system);
+  const heatmap = computeSystemHeatmap(system);
 
   const hubItems: CatalogItem[] = showAllCategory
     ? system.catalog
@@ -289,6 +296,8 @@ export function buildUtilizationGraph(
       isActiveHighlighted: true,
       isHighlighted: true,
       isDimmed: false,
+      heatmapEnabled,
+      heatMetrics: heatmap.byCatalogItemId[item.id],
     },
   }));
 
@@ -311,6 +320,8 @@ export function buildUtilizationGraph(
         isActiveHighlighted: matchedCount > 0,
         isHighlighted: matchedCount > 0,
         isDimmed: hubItems.length > 0 && matchedCount === 0,
+        heatmapEnabled,
+        heatMetrics: heatmap.byProcessId[process.id],
         onOpenTurtle: callbacks.onOpenTurtle,
         onJumpUtilization: callbacks.onJumpUtilization,
       },

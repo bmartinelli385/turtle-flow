@@ -1,5 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { ArrowRight, FileText, Gauge, Layers, Maximize2, Users, Wrench } from 'lucide-react';
+import { ArrowRight, FileText, Flame, Gauge, Layers, Maximize2, Users, Wrench } from 'lucide-react';
 import { inputHandleId, outputHandleId } from '../lib/graph';
 import { CATEGORY_META, OUTPUT_COLOR, type ProcessNodeData } from '../types/turtle';
 
@@ -15,6 +15,8 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
     isDimmed,
     utilizationMode,
     matchedCount,
+    heatmapEnabled,
+    heatMetrics,
     onOpenTurtle,
     onJumpUtilization,
   } = data;
@@ -29,8 +31,32 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
         ? 'dimmed'
         : '';
 
+  const showHeat = Boolean(heatmapEnabled && heatMetrics);
+  const auraPad = heatMetrics ? Math.round(10 + heatMetrics.sizeRatio * 24) : 12;
+
   return (
-    <div className={`tf-node ${sizeClass} ${stateClass}`}>
+    <div
+      className={`tf-node ${sizeClass} ${stateClass} ${showHeat ? 'tf-node-heat' : ''}`}
+      style={
+        showHeat && heatMetrics
+          ? {
+              borderColor: heatMetrics.color.hex,
+              boxShadow: heatMetrics.boxShadow,
+            }
+          : undefined
+      }
+    >
+      {showHeat && heatMetrics && (
+        <div
+          className="tf-heat-aura"
+          aria-hidden="true"
+          style={{
+            inset: -auraPad,
+            background: `radial-gradient(ellipse at center, ${heatMetrics.color.rgba(0.32)} 0%, ${heatMetrics.color.rgba(0.12)} 48%, transparent 76%)`,
+          }}
+        />
+      )}
+
       <Handle
         id="shell-in"
         type="target"
@@ -51,17 +77,35 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
           <span className="tf-node-code">{process.code}</span>
           <span className="tf-node-badge">{process.systemType}</span>
         </div>
-        <button
-          type="button"
-          className="tf-icon-btn nodrag"
-          title="Open full Turtle Diagram view"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenTurtle(process.id);
-          }}
-        >
-          <Maximize2 size={13} />
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {showHeat && heatMetrics && (
+            <span
+              className="tf-heat-badge"
+              title={`Heatmap (${heatMetrics.color.tier}): ${heatMetrics.relationships} relationships, ${heatMetrics.itemCount} total items`}
+              style={{
+                borderColor: heatMetrics.color.rgba(0.65),
+                background: heatMetrics.color.rgba(0.16),
+                color: heatMetrics.color.hex,
+              }}
+            >
+              <Flame size={11} />
+              <span>
+                {heatMetrics.relationships}r · {heatMetrics.itemCount}i
+              </span>
+            </span>
+          )}
+          <button
+            type="button"
+            className="tf-icon-btn nodrag"
+            title="Open full Turtle Diagram view"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenTurtle(process.id);
+            }}
+          >
+            <Maximize2 size={13} />
+          </button>
+        </div>
       </div>
 
       <div className="tf-node-title">{process.name}</div>

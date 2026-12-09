@@ -775,3 +775,94 @@ textarea {
     display: none;
   }
 }
+
+/* Heatmap mode */
+.tf-btn-heatmap-active {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(234, 179, 8, 0.22), rgba(239, 68, 68, 0.28));
+  border-color: #f97316;
+  color: #fde68a;
+  font-weight: 600;
+  box-shadow: 0 0 14px rgba(249, 115, 22, 0.32);
+}
+
+.tf-btn-heatmap-active:hover {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.3), rgba(234, 179, 8, 0.3), rgba(239, 68, 68, 0.38));
+}
+
+.tf-node-heat {
+  position: relative;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease, opacity 0.16s ease;
+}
+
+.tf-heat-aura {
+  position: absolute;
+  border-radius: 22px;
+  pointer-events: none;
+  z-index: -1;
+  filter: blur(8px);
+  transition: inset 0.24s ease, background 0.24s ease, opacity 0.2s ease;
+}
+
+.tf-heat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tf-heatmap-overlay {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.tf-heatmap-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--card, #141922) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border, #2c3547);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  font-size: 12px;
+  color: var(--foreground, #e6edf3);
+}
+
+.tf-heatmap-legend-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tf-heatmap-legend-label {
+  color: var(--muted-foreground, #8b949e);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tf-heatmap-gradient-bar {
+  width: 96px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6 0%, #06b6d4 25%, #22c55e 50%, #eab308 75%, #ef4444 100%);
+  box-shadow: 0 0 8px rgba(234, 179, 8, 0.25);
+}
+
+.tf-heatmap-legend-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border, #2c3547);
+}
+

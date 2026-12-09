@@ -1,5 +1,6 @@
-import { Eye, EyeOff, Network, Search } from 'lucide-react';
+import { Eye, EyeOff, Flame, Network, Search } from 'lucide-react';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
+import { computeSystemHeatmap } from '../lib/heatmap';
 import {
   CATEGORY_META,
   type ProcessSystem,
@@ -21,6 +22,7 @@ interface LeftSidebarProps {
   open: boolean;
   mode: WorkspaceMode;
   system: ProcessSystem;
+  heatmapEnabled: boolean;
   selectedProcessId: string | null;
   processSearch: string;
   onProcessSearchChange: (value: string) => void;
@@ -44,6 +46,7 @@ export function LeftSidebar({
   open,
   mode,
   system,
+  heatmapEnabled,
   selectedProcessId,
   processSearch,
   onProcessSearchChange,
@@ -63,6 +66,8 @@ export function LeftSidebar({
   onToggleUtilShowAllCategory,
 }: LeftSidebarProps) {
   if (!open) return null;
+
+  const systemHeatmap = heatmapEnabled ? computeSystemHeatmap(system) : null;
 
   if (mode === 'flow') {
     const { links } = analyzeSystem(system);
@@ -128,12 +133,21 @@ export function LeftSidebar({
             const isSelected = proc.id === selectedProcessId;
             const incomingCount = links.filter((l) => l.targetProcessId === proc.id).length;
             const outgoingCount = links.filter((l) => l.sourceProcessId === proc.id).length;
+            const heat = systemHeatmap?.byProcessId[proc.id];
 
             return (
               <div
                 key={proc.id}
                 className={`tf-list-card ${isSelected ? 'selected' : ''}`}
-                style={{ opacity: proc.hidden ? 0.5 : 1 }}
+                style={{
+                  opacity: proc.hidden ? 0.5 : 1,
+                  ...(heatmapEnabled && heat
+                    ? {
+                        borderColor: isSelected ? heat.color.hex : heat.color.rgba(0.45),
+                        boxShadow: `0 0 ${Math.round(8 + heat.sizeRatio * 10)}px ${heat.color.rgba(0.24)}`,
+                      }
+                    : {}),
+                }}
                 onClick={() => onSelectProcess(proc.id)}
               >
                 <div
@@ -149,17 +163,33 @@ export function LeftSidebar({
                     <span className="tf-node-code">{proc.code}</span>
                     <span className="tf-node-badge">{proc.systemType}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="tf-icon-btn"
-                    title={proc.hidden ? 'Show on canvas' : 'Hide from canvas'}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onToggleProcessHidden(proc.id);
-                    }}
-                  >
-                    {proc.hidden ? <EyeOff size={13} /> : <Eye size={13} />}
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    {heatmapEnabled && heat && (
+                      <span
+                        className="tf-heat-badge"
+                        title={`Heatmap (${heat.color.tier}): ${heat.relationships} relationships, ${heat.itemCount} items`}
+                        style={{
+                          borderColor: heat.color.rgba(0.65),
+                          background: heat.color.rgba(0.16),
+                          color: heat.color.hex,
+                        }}
+                      >
+                        <Flame size={10} />
+                        <span>{heat.relationships}</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="tf-icon-btn"
+                      title={proc.hidden ? 'Show on canvas' : 'Hide from canvas'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleProcessHidden(proc.id);
+                      }}
+                    >
+                      {proc.hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                    </button>
+                  </div>
                 </div>
 
                 <div
@@ -346,11 +376,21 @@ export function LeftSidebar({
           const meta = CATEGORY_META[item.category];
           const isSelected = !utilShowAllCategory && utilSelectedIds.includes(item.id);
           const pct = Math.round((usage.total / totalProcessDenom) * 100);
+          const heat = systemHeatmap?.byCatalogItemId[item.id];
+          const barColor = heatmapEnabled && heat ? heat.color.hex : meta.colorExpr;
 
           return (
             <div
               key={item.id}
               className={`tf-list-card ${isSelected ? 'selected' : ''}`}
+              style={
+                heatmapEnabled && heat
+                  ? {
+                      borderColor: isSelected ? heat.color.hex : heat.color.rgba(0.45),
+                      boxShadow: `0 0 ${Math.round(6 + heat.sizeRatio * 10)}px ${heat.color.rgba(0.22)}`,
+                    }
+                  : undefined
+              }
               onClick={(e) => onSelectUtilItem(item.id, e.metaKey || e.ctrlKey || e.shiftKey)}
             >
               <div
@@ -401,7 +441,7 @@ export function LeftSidebar({
                           width: 7,
                           height: 7,
                           borderRadius: 99,
-                          background: meta.colorExpr,
+                          background: barColor,
                         }}
                       />
                       <span>{meta.shortLabel}</span>
@@ -418,9 +458,11 @@ export function LeftSidebar({
                     borderRadius: 5,
                     background: 'var(--secondary, #1f2735)',
                     color:
-                      usage.total === 0
-                        ? 'var(--warning, #fbbf24)'
-                        : 'var(--foreground, #e6edf3)',
+                      heatmapEnabled && heat
+                        ? heat.color.hex
+                        : usage.total === 0
+                          ? 'var(--warning, #fbbf24)'
+                          : 'var(--foreground, #e6edf3)',
                     flexShrink: 0,
                   }}
                 >
@@ -437,7 +479,7 @@ export function LeftSidebar({
                   overflow: 'hidden',
                 }}
               >
-                <div style={{ width: `${pct}%`, height: '100%', background: meta.colorExpr }} />
+                <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
               </div>
             </div>
           );
