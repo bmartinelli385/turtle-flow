@@ -268,7 +268,8 @@ export function computeTurtleBoxHeatmaps(
   system: ProcessSystem,
   process: ProcessStep,
 ): Record<TurtleLegField, HeatAuraMetrics> {
-  const { producersByItem, consumersByItem } = analyzeSystem(system);
+  const { producersByItem, consumersByItem, links } = analyzeSystem(system);
+  const manualLinks = links.filter((link) => link.manual);
   const fields: TurtleLegField[] = [
     'inputs',
     'outputs',
@@ -284,9 +285,21 @@ export function computeTurtleBoxHeatmaps(
 
     for (const itemId of ids) {
       if (field === 'inputs') {
-        relationships += (producersByItem.get(itemId) ?? []).filter((p) => p.id !== process.id).length;
+        const autoUpstream = (producersByItem.get(itemId) ?? []).filter(
+          (p) => p.id !== process.id,
+        ).length;
+        const manualUpstream = manualLinks.filter(
+          (l) => l.targetProcessId === process.id && l.targetItem?.id === itemId,
+        ).length;
+        relationships += autoUpstream + manualUpstream;
       } else if (field === 'outputs') {
-        relationships += (consumersByItem.get(itemId) ?? []).filter((p) => p.id !== process.id).length;
+        const autoDownstream = (consumersByItem.get(itemId) ?? []).filter(
+          (p) => p.id !== process.id,
+        ).length;
+        const manualDownstream = manualLinks.filter(
+          (l) => l.sourceProcessId === process.id && l.item.id === itemId,
+        ).length;
+        relationships += autoDownstream + manualDownstream;
       } else {
         const usage = getCatalogUsage(system, itemId).total;
         relationships += Math.max(0, usage - 1);

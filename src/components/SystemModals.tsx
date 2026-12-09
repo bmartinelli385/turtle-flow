@@ -388,10 +388,13 @@ export function SystemModals({
       `# ${system.systemName}`,
       `Processes: ${system.processes.length} | Auto-Linked I/O Flows: ${links.length}`,
       '',
-      '## Auto-Linked Process Connections',
+      '## Process Connections (Auto-Linked & Manual)',
       ...links.map((link) => {
         const src = system.processes.find((p) => p.id === link.sourceProcessId);
         const dst = system.processes.find((p) => p.id === link.targetProcessId);
+        if (link.manual && link.targetItem) {
+          return `- **${src?.code} ${src?.name}** → **${dst?.code} ${dst?.name}** via *${link.item.name}* → *${link.targetItem.name}* (manual${link.customLabel ? `: ${link.customLabel}` : ''})`;
+        }
         return `- **${src?.code} ${src?.name}** → **${dst?.code} ${dst?.name}** via *${link.item.name}*`;
       }),
       '',

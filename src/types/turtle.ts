@@ -39,10 +39,20 @@ export interface ProcessStep {
   hidden?: boolean;
 }
 
+export interface ManualLink {
+  id: string;
+  sourceProcessId: string;
+  sourceOutputId: string;
+  targetProcessId: string;
+  targetInputId: string;
+  label?: string;
+}
+
 export interface ProcessSystem {
   systemName: string;
   catalog: CatalogItem[];
   processes: ProcessStep[];
+  manualLinks?: ManualLink[];
 }
 
 export type WorkspaceMode = 'flow' | 'utilization';
@@ -133,6 +143,10 @@ export interface ProcessLink {
   sourceProcessId: string;
   targetProcessId: string;
   item: CatalogItem;
+  targetItem?: CatalogItem;
+  manual?: boolean;
+  manualLinkId?: string;
+  customLabel?: string;
 }
 
 export interface SystemAnalysis {
@@ -149,6 +163,18 @@ export interface CatalogUsage {
   total: number;
 }
 
+export interface ConnectorSource {
+  processId: string;
+  outputId?: string;
+}
+
+export interface ConnectorDraft {
+  sourceProcessId?: string;
+  sourceOutputId?: string;
+  targetProcessId?: string;
+  targetInputId?: string;
+}
+
 import type { HeatAuraMetrics } from '../lib/heatmap';
 
 export interface ProcessNodeData extends Record<string, unknown> {
@@ -162,6 +188,10 @@ export interface ProcessNodeData extends Record<string, unknown> {
   isDimmed: boolean;
   heatmapEnabled?: boolean;
   heatMetrics?: HeatAuraMetrics;
+  connectorMode?: boolean;
+  connectorSource?: ConnectorSource | null;
+  onConnectorPickOutput?: (processId: string, outputId: string) => void;
+  onConnectorPickInput?: (processId: string, inputId: string) => void;
   onOpenTurtle: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
 }
@@ -183,7 +213,9 @@ export interface AnimatedEdgeData extends Record<string, unknown> {
   categoryColor: string;
   isHighlighted: boolean;
   isDimmed: boolean;
-  edgeKind: 'io_flow' | 'utilization';
+  edgeKind: 'io_flow' | 'manual_io_flow' | 'utilization';
+  manualLinkId?: string;
+  onDeleteManualLink?: (manualLinkId: string) => void;
 }
 
 export interface NewProcessDraft {

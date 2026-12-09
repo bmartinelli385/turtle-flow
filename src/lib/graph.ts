@@ -50,6 +50,7 @@ export function analyzeSystem(system: ProcessSystem): SystemAnalysis {
   }
 
   const links: ProcessLink[] = [];
+  const autoKeySet = new Set<string>();
   for (const [itemId, producers] of producersByItem.entries()) {
     const consumers = consumersByItem.get(itemId) ?? [];
     const item = catalogMap[itemId];
@@ -58,6 +59,7 @@ export function analyzeSystem(system: ProcessSystem): SystemAnalysis {
     for (const producer of producers) {
       for (const consumer of consumers) {
         if (producer.id !== consumer.id) {
+          autoKeySet.add(`${producer.id}::${itemId}::${consumer.id}::${itemId}`);
           links.push({
             id: `io::${producer.id}::${consumer.id}::${itemId}`,
             sourceProcessId: producer.id,
@@ -67,6 +69,32 @@ export function analyzeSystem(system: ProcessSystem): SystemAnalysis {
         }
       }
     }
+  }
+
+  const processMap = new Map(system.processes.map((p) => [p.id, p]));
+  for (const manual of system.manualLinks ?? []) {
+    if (manual.sourceProcessId === manual.targetProcessId) continue;
+    const srcProc = processMap.get(manual.sourceProcessId);
+    const dstProc = processMap.get(manual.targetProcessId);
+    const srcItem = catalogMap[manual.sourceOutputId];
+    const dstItem = catalogMap[manual.targetInputId];
+    if (!srcProc || !dstProc || !srcItem || !dstItem) continue;
+    if (!srcProc.outputs.includes(manual.sourceOutputId)) continue;
+    if (!dstProc.inputs.includes(manual.targetInputId)) continue;
+
+    const dupKey = `${manual.sourceProcessId}::${manual.sourceOutputId}::${manual.targetProcessId}::${manual.targetInputId}`;
+    if (autoKeySet.has(dupKey)) continue;
+
+    links.push({
+      id: `manual::${manual.id}`,
+      sourceProcessId: manual.sourceProcessId,
+      targetProcessId: manual.targetProcessId,
+      item: srcItem,
+      targetItem: dstItem,
+      manual: true,
+      manualLinkId: manual.id,
+      customLabel: manual.label,
+    });
   }
 
   return { catalogMap, producersByItem, consumersByItem, links };
@@ -128,7 +156,12 @@ export function estimateProcessNodeSize(process: ProcessStep, showMode: NodeShow
 export interface NodeCallbacks {
   onOpenTurtle: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
+  onConnectorPickOutput?: (processId: string, outputId: string) => void;
+  onConnectorPickInput?: (processId: string, inputId: string) => void;
+  onDeleteManualLink?: (manualLinkId: string) => void;
 }
+
+const MANUAL_LINK_COLOR = '#a855f7';
 
 export function buildFlowGraph(
   system: ProcessSystem,
@@ -159,6 +192,10 @@ export function buildFlowGraph(
         isDimmed: false,
         heatmapEnabled,
         heatMetrics: heatmap.byProcessId[process.id],
+        connectorMode: false,
+        connectorSource: null,
+        onConnectorPickOutput: callbacks.onConnectorPickOutput,
+        onConnectorPickInput: callbacks.onConnectorPickInput,
         onOpenTurtle: callbacks.onOpenTurtle,
         onJumpUtilization: callbacks.onJumpUtilization,
       },
@@ -167,21 +204,30 @@ export function buildFlowGraph(
 
   const edges: TurtleEdge[] = [];
   if (showMode === 'SHELL_ONLY') {
-    const grouped = new Map<string, { src: string; dst: string; items: CatalogItem[] }>();
+    const grouped = new Map<
+      string,
+      { src: string; dst: string; items: CatalogItem[]; hasManual: boolean; singleManualId?: string }
+    >();
     for (const link of links) {
       const key = `${link.sourceProcessId}__${link.targetProcessId}`;
       const existing = grouped.get(key) ?? {
         src: link.sourceProcessId,
         dst: link.targetProcessId,
         items: [],
+        hasManual: false,
       };
       if (!existing.items.some((i) => i.id === link.item.id)) {
         existing.items.push(link.item);
+      }
+      if (link.manual) {
+        existing.hasManual = true;
+        existing.singleManualId = existing.singleManualId ? undefined : link.manualLinkId;
       }
       grouped.set(key, existing);
     }
 
     for (const [key, group] of grouped.entries()) {
+      const onlyManual = group.hasManual && links.filter((l) => `${l.sourceProcessId}__${l.targetProcessId}` === key).every((l) => l.manual);
       edges.push({
         id: `flow-grp::${key}`,
         type: 'animatedFlow',
@@ -192,31 +238,58 @@ export function buildFlowGraph(
         data: {
           label: group.items.length === 1 ? group.items[0].name : `${group.items.length} I/O links`,
           items: group.items,
-          categoryColor: CATEGORY_META.io.colorExpr,
+          categoryColor: onlyManual ? MANUAL_LINK_COLOR : CATEGORY_META.io.colorExpr,
           isHighlighted: false,
           isDimmed: false,
-          edgeKind: 'io_flow',
+          edgeKind: onlyManual ? 'manual_io_flow' : 'io_flow',
+          manualLinkId: onlyManual ? group.singleManualId : undefined,
+          onDeleteManualLink: callbacks.onDeleteManualLink,
         },
       });
     }
   } else {
     for (const link of links) {
-      edges.push({
-        id: link.id,
-        type: 'animatedFlow',
-        source: link.sourceProcessId,
-        target: link.targetProcessId,
-        sourceHandle: outputHandleId(link.item.id),
-        targetHandle: inputHandleId(link.item.id),
-        data: {
-          label: link.item.name,
-          items: [link.item],
-          categoryColor: CATEGORY_META.io.colorExpr,
-          isHighlighted: false,
-          isDimmed: false,
-          edgeKind: 'io_flow',
-        },
-      });
+      if (link.manual && link.targetItem) {
+        const defaultLabel =
+          link.item.name === link.targetItem.name
+            ? link.item.name
+            : `${link.item.name} → ${link.targetItem.name}`;
+        edges.push({
+          id: link.id,
+          type: 'animatedFlow',
+          source: link.sourceProcessId,
+          target: link.targetProcessId,
+          sourceHandle: outputHandleId(link.item.id),
+          targetHandle: inputHandleId(link.targetItem.id),
+          data: {
+            label: link.customLabel?.trim() || defaultLabel,
+            items: [link.item, link.targetItem],
+            categoryColor: MANUAL_LINK_COLOR,
+            isHighlighted: false,
+            isDimmed: false,
+            edgeKind: 'manual_io_flow',
+            manualLinkId: link.manualLinkId,
+            onDeleteManualLink: callbacks.onDeleteManualLink,
+          },
+        });
+      } else {
+        edges.push({
+          id: link.id,
+          type: 'animatedFlow',
+          source: link.sourceProcessId,
+          target: link.targetProcessId,
+          sourceHandle: outputHandleId(link.item.id),
+          targetHandle: inputHandleId(link.item.id),
+          data: {
+            label: link.item.name,
+            items: [link.item],
+            categoryColor: CATEGORY_META.io.colorExpr,
+            isHighlighted: false,
+            isDimmed: false,
+            edgeKind: 'io_flow',
+          },
+        });
+      }
     }
   }
 

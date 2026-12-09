@@ -866,3 +866,87 @@ textarea {
   background: var(--border, #2c3547);
 }
 
+/* Connector tool */
+.tf-btn-connect-active {
+  background: rgba(168, 85, 247, 0.22);
+  border-color: #a855f7;
+  color: #e9d5ff;
+  font-weight: 600;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.3);
+}
+
+.tf-btn-connect-active:hover {
+  background: rgba(168, 85, 247, 0.32);
+}
+
+.tf-connector-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #a855f7 14%, var(--card, #141922));
+  border: 1px solid #a855f7;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  max-width: calc(100% - 28px);
+}
+
+.tf-node-connect-src {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 0 2px rgba(192, 132, 252, 0.42), 0 8px 24px rgba(168, 85, 247, 0.28) !important;
+}
+
+.tf-io-row.connect-source {
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+.tf-io-row.connect-source:hover {
+  background: rgba(168, 85, 247, 0.22);
+}
+
+.tf-io-row.connect-selected {
+  background: rgba(168, 85, 247, 0.3);
+  outline: 1px solid #c084fc;
+  border-radius: 5px;
+}
+
+.tf-io-row.connect-target {
+  cursor: pointer;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.tf-io-row.connect-target:hover {
+  background: rgba(168, 85, 247, 0.26);
+  outline: 1px dashed #c084fc;
+}
+
+.tf-choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border, #262e3d);
+  background: var(--content, #0f131b);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.tf-choice-card.selected {
+  border-color: #a855f7;
+  background: color-mix(in srgb, #a855f7 12%, var(--content, #0f131b));
+}
+
+.tf-choice-card.selected-green {
+  border-color: var(--primary, #22c55e);
+  background: color-mix(in srgb, var(--primary, #22c55e) 12%, var(--content, #0f131b));
+}
+
+

@@ -1,13 +1,15 @@
 import { useReactFlow, useStore } from '@xyflow/react';
-import { Flame, Maximize, Minus, Plus, Sparkles } from 'lucide-react';
+import { Cable, Flame, Maximize, Minus, Plus, Sparkles } from 'lucide-react';
 import type { NodeShowMode, WorkspaceMode } from '../types/turtle';
 
 interface DiagramToolbarProps {
   mode: WorkspaceMode;
   showMode: NodeShowMode;
   heatmapEnabled: boolean;
+  connectorMode: boolean;
   onChangeShowMode: (mode: NodeShowMode) => void;
   onToggleHeatmap: () => void;
+  onToggleConnector: () => void;
   onTidyUp: () => void;
 }
 
@@ -15,8 +17,10 @@ export function DiagramToolbar({
   mode,
   showMode,
   heatmapEnabled,
+  connectorMode,
   onChangeShowMode,
   onToggleHeatmap,
+  onToggleConnector,
   onTidyUp,
 }: DiagramToolbarProps) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
@@ -77,6 +81,20 @@ export function DiagramToolbar({
         <Sparkles size={13} />
         <span>Tidy Up</span>
       </button>
+
+      {mode === 'flow' && (
+        <button
+          type="button"
+          className={`tf-btn ${connectorMode ? 'tf-btn-connect-active' : ''}`}
+          style={{ padding: '4px 8px' }}
+          aria-pressed={connectorMode}
+          title="Connector Tool: link an Output to an Input (even with different names)"
+          onClick={onToggleConnector}
+        >
+          <Cable size={13} />
+          <span>Connect</span>
+        </button>
+      )}
 
       <button
         type="button"

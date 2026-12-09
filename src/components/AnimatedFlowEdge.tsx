@@ -1,4 +1,5 @@
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
+import { X } from 'lucide-react';
 import type { TurtleEdge } from '../lib/graph';
 
 const PARTICLE_COUNT = 4;
@@ -25,25 +26,43 @@ export function AnimatedFlowEdge({
 
   const isHighlighted = Boolean(data?.isHighlighted);
   const isDimmed = Boolean(data?.isDimmed);
-  const strokeColor = isHighlighted
-    ? data?.edgeKind === 'utilization'
-      ? data.categoryColor
-      : 'var(--primary, #22c55e)'
-    : data?.categoryColor || 'var(--chart-1, #38bdf8)';
+  const isManual = data?.edgeKind === 'manual_io_flow';
 
+  const strokeColor = isManual
+    ? isHighlighted
+      ? '#c084fc'
+      : '#a855f7'
+    : isHighlighted
+      ? data?.edgeKind === 'utilization'
+        ? data.categoryColor
+        : 'var(--primary, #22c55e)'
+      : data?.categoryColor || 'var(--chart-1, #38bdf8)';
+
+  const markerEnd = isManual
+    ? isHighlighted
+      ? 'url(#tfArrowManualActive)'
+      : 'url(#tfArrowManual)'
+    : isHighlighted
+      ? 'url(#tfArrowActive)'
+      : 'url(#tfArrowDefault)';
+
+  const maxLen = isManual ? 34 : 26;
   const truncatedLabel =
-    data?.label && data.label.length > 26 ? `${data.label.slice(0, 24)}…` : data?.label || '';
+    data?.label && data.label.length > maxLen
+      ? `${data.label.slice(0, maxLen - 2)}…`
+      : data?.label || '';
 
   return (
     <>
       <BaseEdge
         id={id}
         path={edgePath}
-        markerEnd={isHighlighted ? 'url(#tfArrowActive)' : 'url(#tfArrowDefault)'}
+        markerEnd={markerEnd}
         style={{
           stroke: strokeColor,
-          strokeWidth: isHighlighted ? 2.4 : 1.5,
-          opacity: isDimmed ? 0.14 : isHighlighted ? 0.95 : 0.62,
+          strokeWidth: isHighlighted ? 2.5 : isManual ? 1.9 : 1.5,
+          strokeDasharray: isManual ? '6 4' : undefined,
+          opacity: isDimmed ? 0.14 : isHighlighted ? 0.96 : isManual ? 0.85 : 0.62,
           transition: 'stroke 0.15s ease, opacity 0.15s ease, stroke-width 0.15s ease',
         }}
       />
@@ -55,7 +74,13 @@ export function AnimatedFlowEdge({
             key={`${id}-p-${index}`}
             rx="4.8"
             ry="1.5"
-            fill={data?.edgeKind === 'utilization' ? data.categoryColor : 'url(#tfParticleGradient)'}
+            fill={
+              isManual
+                ? '#c084fc'
+                : data?.edgeKind === 'utilization'
+                  ? data.categoryColor
+                  : 'url(#tfParticleGradient)'
+            }
           >
             <animateMotion
               begin={`${-index * (PARTICLE_DURATION_SEC / PARTICLE_COUNT)}s`}
@@ -72,22 +97,54 @@ export function AnimatedFlowEdge({
       {truncatedLabel && !isDimmed && (
         <EdgeLabelRenderer>
           <div
+            className="nodrag nopan"
+            title={data?.label}
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-              pointerEvents: 'none',
+              pointerEvents: isManual && data?.manualLinkId ? 'all' : 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
               fontSize: '12px',
-              fontWeight: isHighlighted ? 600 : 500,
+              fontWeight: isHighlighted || isManual ? 600 : 500,
               padding: '2px 8px',
               borderRadius: '999px',
-              background: 'var(--card, #161b24)',
-              border: `1px solid ${isHighlighted ? strokeColor : 'var(--border, #2c3547)'}`,
+              background: isManual
+                ? 'color-mix(in srgb, #a855f7 18%, var(--card, #161b24))'
+                : 'var(--card, #161b24)',
+              border: `1px solid ${isHighlighted || isManual ? strokeColor : 'var(--border, #2c3547)'}`,
               color: 'var(--foreground, #e6edf3)',
               whiteSpace: 'nowrap',
               boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
             }}
           >
-            {truncatedLabel}
+            <span>{truncatedLabel}</span>
+            {isManual && data?.manualLinkId && data?.onDeleteManualLink && (
+              <button
+                type="button"
+                title="Remove manual relationship"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  data.onDeleteManualLink?.(data.manualLinkId!);
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 16,
+                  height: 16,
+                  padding: 0,
+                  border: 'none',
+                  borderRadius: 99,
+                  background: 'rgba(168, 85, 247, 0.28)',
+                  color: '#f3e8ff',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={10} />
+              </button>
+            )}
           </div>
         </EdgeLabelRenderer>
       )}
@@ -129,6 +186,28 @@ export function FlowSvgDefs() {
           orient="auto-start-reverse"
         >
           <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--primary, #22c55e)" />
+        </marker>
+        <marker
+          id="tfArrowManual"
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="6.5"
+          markerHeight="6.5"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#a855f7" opacity="0.88" />
+        </marker>
+        <marker
+          id="tfArrowManualActive"
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#c084fc" />
         </marker>
       </defs>
     </svg>

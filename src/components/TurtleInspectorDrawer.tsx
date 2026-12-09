@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Maximize2, Network, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cable, Copy, Maximize2, Network, Plus, Trash2, X } from 'lucide-react';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
 import {
   CATEGORY_META,
@@ -42,6 +42,8 @@ interface TurtleInspectorDrawerProps {
   onDuplicateProcess: (processId: string) => void;
   onDeleteProcess: (processId: string) => void;
   onNewLinkedProcess: (outputItemId: string) => void;
+  onConnectOutput: (sourceProcessId: string, outputItemId: string) => void;
+  onDeleteManualLink: (manualLinkId: string) => void;
   onJumpUtilization: (itemId: string) => void;
 }
 
@@ -57,13 +59,16 @@ export function TurtleInspectorDrawer({
   onDuplicateProcess,
   onDeleteProcess,
   onNewLinkedProcess,
+  onConnectOutput,
+  onDeleteManualLink,
   onJumpUtilization,
 }: TurtleInspectorDrawerProps) {
   const [newActivity, setNewActivity] = useState('');
 
   if (!process) return null;
 
-  const { catalogMap, producersByItem, consumersByItem } = analyzeSystem(system);
+  const { catalogMap, producersByItem, consumersByItem, links } = analyzeSystem(system);
+  const manualLinks = links.filter((link) => link.manual);
 
   const addActivity = () => {
     const trimmed = newActivity.trim();
@@ -323,6 +328,18 @@ export function TurtleInspectorDrawer({
                     field === 'outputs'
                       ? (consumersByItem.get(itemId) ?? []).filter((p) => p.id !== process.id)
                       : [];
+                  const manualUpstream =
+                    field === 'inputs'
+                      ? manualLinks.filter(
+                          (l) => l.targetProcessId === process.id && l.targetItem?.id === itemId,
+                        )
+                      : [];
+                  const manualDownstream =
+                    field === 'outputs'
+                      ? manualLinks.filter(
+                          (l) => l.sourceProcessId === process.id && l.item.id === itemId,
+                        )
+                      : [];
 
                   return (
                     <div
@@ -352,6 +369,17 @@ export function TurtleInspectorDrawer({
                           )}
                         </div>
                         <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                          {field === 'outputs' && (
+                            <button
+                              type="button"
+                              className="tf-icon-btn"
+                              style={{ color: '#c084fc' }}
+                              title="Connect this output to another process input"
+                              onClick={() => onConnectOutput(process.id, itemId)}
+                            >
+                              <Cable size={12} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="tf-icon-btn"
@@ -375,12 +403,15 @@ export function TurtleInspectorDrawer({
                         <div
                           style={{
                             marginTop: 5,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 3,
                             fontSize: 12,
                             color: 'var(--muted-foreground, #8b949e)',
                           }}
                         >
                           {upstream.length > 0 ? (
-                            <>
+                            <div>
                               Auto-linked from{' '}
                               {upstream.map((proc, i) => (
                                 <span key={proc.id}>
@@ -402,10 +433,60 @@ export function TurtleInspectorDrawer({
                                   </button>
                                 </span>
                               ))}
-                            </>
-                          ) : (
-                            'External source'
-                          )}
+                            </div>
+                          ) : manualUpstream.length === 0 ? (
+                            <div>External source</div>
+                          ) : null}
+
+                          {manualUpstream.map((link) => {
+                            const srcProc = system.processes.find(
+                              (p) => p.id === link.sourceProcessId,
+                            );
+                            if (!srcProc) return null;
+                            return (
+                              <div
+                                key={link.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 6,
+                                  color: '#d8b4fe',
+                                }}
+                              >
+                                <span>
+                                  Manual ←{' '}
+                                  <button
+                                    type="button"
+                                    onClick={() => onSelectProcess(srcProc.id)}
+                                    style={{
+                                      border: 'none',
+                                      background: 'transparent',
+                                      color: '#c084fc',
+                                      fontFamily: 'ui-monospace, monospace',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      padding: 0,
+                                    }}
+                                  >
+                                    {srcProc.code}
+                                  </button>{' '}
+                                  ({link.item.name})
+                                </span>
+                                {link.manualLinkId && (
+                                  <button
+                                    type="button"
+                                    className="tf-icon-btn"
+                                    style={{ width: 18, height: 18, color: '#f87171' }}
+                                    title="Remove manual link"
+                                    onClick={() => onDeleteManualLink(link.manualLinkId!)}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
 
@@ -414,56 +495,133 @@ export function TurtleInspectorDrawer({
                           style={{
                             marginTop: 5,
                             display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
+                            flexDirection: 'column',
+                            gap: 4,
                             fontSize: 12,
                             color: 'var(--muted-foreground, #8b949e)',
                           }}
                         >
-                          {downstream.length > 0 ? (
-                            <span>
-                              Auto-linked →{' '}
-                              {downstream.map((proc, i) => (
-                                <span key={proc.id}>
-                                  {i > 0 && ', '}
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                            }}
+                          >
+                            {downstream.length > 0 ? (
+                              <span>
+                                Auto-linked →{' '}
+                                {downstream.map((proc, i) => (
+                                  <span key={proc.id}>
+                                    {i > 0 && ', '}
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectProcess(proc.id)}
+                                      style={{
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: 'var(--link, #38bdf8)',
+                                        fontFamily: 'ui-monospace, monospace',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        padding: 0,
+                                      }}
+                                    >
+                                      {proc.code}
+                                    </button>
+                                  </span>
+                                ))}
+                              </span>
+                            ) : manualDownstream.length === 0 ? (
+                              <span>Final / external deliverable</span>
+                            ) : (
+                              <span />
+                            )}
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                              <button
+                                type="button"
+                                onClick={() => onConnectOutput(process.id, itemId)}
+                                style={{
+                                  border: 'none',
+                                  background: 'transparent',
+                                  color: '#c084fc',
+                                  cursor: 'pointer',
+                                  fontSize: 12,
+                                  padding: 0,
+                                }}
+                              >
+                                Connect →
+                              </button>
+                              {downstream.length === 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNewLinkedProcess(itemId)}
+                                  style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    color: 'var(--link, #38bdf8)',
+                                    cursor: 'pointer',
+                                    fontSize: 12,
+                                    padding: 0,
+                                  }}
+                                >
+                                  + Next step
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {manualDownstream.map((link) => {
+                            const dstProc = system.processes.find(
+                              (p) => p.id === link.targetProcessId,
+                            );
+                            if (!dstProc) return null;
+                            return (
+                              <div
+                                key={link.id}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 6,
+                                  color: '#d8b4fe',
+                                }}
+                              >
+                                <span>
+                                  Manual →{' '}
                                   <button
                                     type="button"
-                                    onClick={() => onSelectProcess(proc.id)}
+                                    onClick={() => onSelectProcess(dstProc.id)}
                                     style={{
                                       border: 'none',
                                       background: 'transparent',
-                                      color: 'var(--link, #38bdf8)',
+                                      color: '#c084fc',
                                       fontFamily: 'ui-monospace, monospace',
                                       fontWeight: 700,
                                       cursor: 'pointer',
                                       padding: 0,
                                     }}
                                   >
-                                    {proc.code}
-                                  </button>
+                                    {dstProc.code}
+                                  </button>{' '}
+                                  ({link.targetItem?.name})
                                 </span>
-                              ))}
-                            </span>
-                          ) : (
-                            <>
-                              <span>Final / external deliverable</span>
-                              <button
-                                type="button"
-                                onClick={() => onNewLinkedProcess(itemId)}
-                                style={{
-                                  border: 'none',
-                                  background: 'transparent',
-                                  color: 'var(--link, #38bdf8)',
-                                  cursor: 'pointer',
-                                  fontSize: 12,
-                                  padding: 0,
-                                }}
-                              >
-                                + Next step
-                              </button>
-                            </>
-                          )}
+                                {link.manualLinkId && (
+                                  <button
+                                    type="button"
+                                    className="tf-icon-btn"
+                                    style={{ width: 18, height: 18, color: '#f87171' }}
+                                    title="Remove manual link"
+                                    onClick={() => onDeleteManualLink(link.manualLinkId!)}
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { ReactFlowProvider } from '@xyflow/react';
 import {
   BookOpen,
+  Cable,
   Download,
   EllipsisVertical,
   FileText,
@@ -16,6 +17,7 @@ import {
   Upload,
   Workflow,
 } from 'lucide-react';
+import { ConnectorModal } from './components/ConnectorModal';
 import { FlowCanvas } from './components/FlowCanvas';
 import { FullTurtleView } from './components/FullTurtleView';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -35,7 +37,9 @@ import {
   nonIoCategoryToField,
   type ActiveModal,
   type CatalogCategory,
+  type ConnectorDraft,
   type FlowViewMode,
+  type ManualLink,
   type NewProcessDraft,
   type NodeShowMode,
   type ProcessStep,
@@ -64,6 +68,7 @@ function loadInitialSystem(): ProcessSystem {
           systemName: parsed.systemName || 'Taranturtle System',
           catalog: parsed.catalog,
           processes: parsed.processes,
+          manualLinks: Array.isArray(parsed.manualLinks) ? parsed.manualLinks : [],
         };
       }
     }
@@ -80,6 +85,9 @@ export function App() {
   const [utilView, setUtilView] = useState<UtilizationViewMode>('graph');
   const [showMode, setShowMode] = useState<NodeShowMode>('IO_HANDLES');
   const [heatmapEnabled, setHeatmapEnabled] = useState(false);
+  const [connectorMode, setConnectorMode] = useState(false);
+  const [connectorModalOpen, setConnectorModalOpen] = useState(false);
+  const [connectorDraft, setConnectorDraft] = useState<ConnectorDraft | null>(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [selectedProcessId, setSelectedProcessId] = useState<string | null>(
@@ -253,9 +261,114 @@ export function App() {
             ? { ...proc, [field]: proc[field].filter((id) => id !== itemId) }
             : proc,
         ),
+        manualLinks: (prev.manualLinks ?? []).filter((link) => {
+          if (field === 'outputs' && link.sourceProcessId === processId && link.sourceOutputId === itemId) {
+            return false;
+          }
+          if (field === 'inputs' && link.targetProcessId === processId && link.targetInputId === itemId) {
+            return false;
+          }
+          return true;
+        }),
       }));
     },
     [],
+  );
+
+  const toggleConnectorMode = useCallback(() => {
+    setMode('flow');
+    setFlowView('canvas');
+    setConnectorMode((prev) => {
+      const next = !prev;
+      notify(
+        next
+          ? 'Connector Tool ON — click an Output then a target Input (or drag handles)'
+          : 'Connector Tool OFF',
+      );
+      return next;
+    });
+  }, [notify]);
+
+  const handleOpenConnectorModal = useCallback((draft: ConnectorDraft) => {
+    setConnectorDraft(draft);
+    setConnectorModalOpen(true);
+  }, []);
+
+  const handleCreateManualLink = useCallback(
+    (params: {
+      sourceProcessId: string;
+      sourceOutputId: string;
+      targetProcessId: string;
+      targetInputId: string;
+      label?: string;
+    }) => {
+      if (params.sourceProcessId === params.targetProcessId) {
+        notify('Cannot connect a process to itself');
+        return;
+      }
+
+      setSystem((prev) => {
+        const srcProc = prev.processes.find((p) => p.id === params.sourceProcessId);
+        const dstProc = prev.processes.find((p) => p.id === params.targetProcessId);
+        const outItem = prev.catalog.find((c) => c.id === params.sourceOutputId);
+        const inItem = prev.catalog.find((c) => c.id === params.targetInputId);
+        if (!srcProc || !dstProc || !outItem || !inItem) return prev;
+
+        if (params.sourceOutputId === params.targetInputId) {
+          notify(`Already auto-linked via "${outItem.name}"`);
+          return prev;
+        }
+
+        const existing = (prev.manualLinks ?? []).some(
+          (l) =>
+            l.sourceProcessId === params.sourceProcessId &&
+            l.sourceOutputId === params.sourceOutputId &&
+            l.targetProcessId === params.targetProcessId &&
+            l.targetInputId === params.targetInputId,
+        );
+        if (existing) {
+          notify('That manual relationship already exists');
+          return prev;
+        }
+
+        const nextLink: ManualLink = {
+          id: createId('ml'),
+          sourceProcessId: params.sourceProcessId,
+          sourceOutputId: params.sourceOutputId,
+          targetProcessId: params.targetProcessId,
+          targetInputId: params.targetInputId,
+          label: params.label,
+        };
+
+        notify(
+          `Related ${srcProc.code} "${outItem.name}" → ${dstProc.code} "${inItem.name}"`,
+        );
+
+        return {
+          ...prev,
+          manualLinks: [...(prev.manualLinks ?? []), nextLink],
+        };
+      });
+    },
+    [notify],
+  );
+
+  const handleDeleteManualLink = useCallback(
+    (manualLinkId: string) => {
+      setSystem((prev) => ({
+        ...prev,
+        manualLinks: (prev.manualLinks ?? []).filter((link) => link.id !== manualLinkId),
+      }));
+      notify('Removed manual relationship');
+    },
+    [notify],
+  );
+
+  const handleAddOutputAsTargetInput = useCallback(
+    (params: { sourceProcessId: string; sourceOutputId: string; targetProcessId: string }) => {
+      handleAddOrLinkItem(params.targetProcessId, 'inputs', '', params.sourceOutputId);
+    },
+    [handleAddOrLinkItem],
   );
 
   const handleToggleMatrixAssignment = useCallback(
@@ -405,6 +518,9 @@ export function App() {
       setSystem((prev) => ({
         ...prev,
         processes: prev.processes.filter((p) => p.id !== processId),
+        manualLinks: (prev.manualLinks ?? []).filter(
+          (link) => link.sourceProcessId !== processId && link.targetProcessId !== processId,
+        ),
       }));
       if (selectedProcessId === processId) {
         setSelectedProcessId(system.processes.find((p) => p.id !== processId)?.id ?? null);
@@ -481,6 +597,7 @@ export function App() {
           systemName: parsed.systemName || 'Imported System',
           catalog: parsed.catalog,
           processes: parsed.processes,
+          manualLinks: Array.isArray(parsed.manualLinks) ? parsed.manualLinks : [],
         };
         setSystem(imported);
         setSelectedProcessId(imported.processes[0]?.id ?? null);
@@ -600,6 +717,26 @@ export function App() {
         </div>
 
         <div className="tf-actions">
+          <button
+            type="button"
+            className={`tf-btn ${connectorMode ? 'tf-btn-connect-active' : ''}`}
+            aria-pressed={connectorMode}
+            title="Connector Tool: manually link an Output to an Input (even with different names)"
+            onClick={() => {
+              if (mode === 'flow' && flowView === 'turtle') {
+                handleOpenConnectorModal({
+                  sourceProcessId: selectedProcess?.id,
+                  sourceOutputId: selectedProcess?.outputs[0],
+                });
+              } else {
+                toggleConnectorMode();
+              }
+            }}
+          >
+            <Cable size={13} />
+            <span>Connect</span>
+          </button>
+
           <button
             type="button"
             className={`tf-btn ${heatmapEnabled ? 'tf-btn-heatmap-active' : ''}`}
@@ -852,6 +989,10 @@ export function App() {
               onNewLinkedProcess={(outputId) =>
                 setModal({ kind: 'new_process', prelinkOutputId: outputId })
               }
+              onConnectOutput={(sourceProcessId, outputId) =>
+                handleOpenConnectorModal({ sourceProcessId, sourceOutputId: outputId })
+              }
+              onDeleteManualLink={handleDeleteManualLink}
               onJumpUtilization={handleJumpUtilization}
             />
           ) : mode === 'utilization' && utilView === 'matrix' ? (
@@ -873,12 +1014,16 @@ export function App() {
                 mode={mode}
                 showMode={showMode}
                 heatmapEnabled={heatmapEnabled}
+                connectorMode={connectorMode}
                 selectedProcessId={selectedProcess?.id ?? null}
                 utilSelectedIds={utilSelectedIds}
                 utilShowAllCategory={utilShowAllCategory}
                 utilCategory={utilCategory}
                 onChangeShowMode={setShowMode}
                 onToggleHeatmap={toggleHeatmap}
+                onToggleConnector={toggleConnectorMode}
+                onOpenConnectorModal={handleOpenConnectorModal}
+                onDeleteManualLink={handleDeleteManualLink}
                 onSelectProcess={(id) => {
                   setSelectedProcessId(id);
                   setInspectorOpen(true);
@@ -914,10 +1059,24 @@ export function App() {
             onNewLinkedProcess={(outputId) =>
               setModal({ kind: 'new_process', prelinkOutputId: outputId })
             }
+            onConnectOutput={(sourceProcessId, outputId) =>
+              handleOpenConnectorModal({ sourceProcessId, sourceOutputId: outputId })
+            }
+            onDeleteManualLink={handleDeleteManualLink}
             onJumpUtilization={handleJumpUtilization}
           />
         )}
       </div>
+
+      <ConnectorModal
+        open={connectorModalOpen}
+        draft={connectorDraft}
+        system={system}
+        onClose={() => setConnectorModalOpen(false)}
+        onCreateManualLink={handleCreateManualLink}
+        onAddOutputAsTargetInput={handleAddOutputAsTargetInput}
+        onDeleteManualLink={handleDeleteManualLink}
+      />
 
       <QuickSearchModal
         open={quickSearchOpen}
@@ -976,6 +1135,9 @@ export function App() {
               methods: proc.methods.filter((id) => id !== itemId),
               criteria: proc.criteria.filter((id) => id !== itemId),
             })),
+            manualLinks: (prev.manualLinks ?? []).filter(
+              (link) => link.sourceOutputId !== itemId && link.targetInputId !== itemId,
+            ),
           }));
           setUtilSelectedIds((prev) => prev.filter((id) => id !== itemId));
           notify('Removed item from shared registry');
