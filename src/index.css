@@ -358,8 +358,14 @@ textarea {
 .tf-node.active {
   border-color: var(--primary, #22c55e);
   box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--primary, #22c55e) 26%, transparent),
+    0 0 0 2.5px color-mix(in srgb, var(--primary, #22c55e) 55%, transparent),
+    0 0 22px color-mix(in srgb, var(--primary, #22c55e) 26%, transparent),
     0 8px 24px #00000047;
+}
+
+.tf-node.active .tf-node-header {
+  background: color-mix(in srgb, var(--primary, #22c55e) 14%, var(--secondary, #1d2432));
+  border-bottom-color: color-mix(in srgb, var(--primary, #22c55e) 42%, var(--card-border, #262e3d));
 }
 
 .tf-node.dimmed {

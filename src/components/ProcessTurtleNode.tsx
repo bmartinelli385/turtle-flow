@@ -49,8 +49,10 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
       style={
         showHeat && heatMetrics
           ? {
-              borderColor: heatMetrics.color.hex,
-              boxShadow: heatMetrics.boxShadow,
+              borderColor: isActiveHighlighted ? 'var(--primary, #22c55e)' : heatMetrics.color.hex,
+              boxShadow: isActiveHighlighted
+                ? `0 0 0 2.5px color-mix(in srgb, var(--primary, #22c55e) 70%, transparent), ${heatMetrics.boxShadow}`
+                : heatMetrics.boxShadow,
             }
           : undefined
       }

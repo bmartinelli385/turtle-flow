@@ -478,6 +478,39 @@ export function applyHighlightState(
     };
   }
 
+  if (!isUtilizationMode) {
+    const nextNodes = nodes.map((node) => {
+      const isSelected = node.id === selectedNodeId;
+      const isHovered = node.id === hoveredNodeId && !isSelected;
+      return {
+        ...node,
+        data: {
+          ...node.data,
+          isActiveHighlighted: isSelected,
+          isHighlighted: isHovered,
+          isDimmed: false,
+        },
+      } as TurtleNode;
+    });
+
+    const nextEdges = edges.map((edge) => {
+      const isConnected = edge.source === focusId || edge.target === focusId;
+      return {
+        ...edge,
+        zIndex: isConnected ? 20 : 1,
+        data: edge.data
+          ? {
+              ...edge.data,
+              isHighlighted: isConnected,
+              isDimmed: false,
+            }
+          : edge.data,
+      };
+    });
+
+    return { nodes: nextNodes, edges: nextEdges };
+  }
+
   const connectedNodeIds = new Set<string>([focusId]);
   for (const edge of edges) {
     if (edge.source === focusId) connectedNodeIds.add(edge.target);
