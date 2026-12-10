@@ -5,7 +5,8 @@ import {
 } from '../data/templates';
 import type { ProcessSystem, ProjectRecord, TemplateKey } from '../types/turtle';
 
-export const PROJECTS_STORAGE_KEY = 'taranturtle_projects_v1';
+export const PROJECTS_STORAGE_KEY = 'arachnoshell_projects_v1';
+const LEGACY_WORKSPACE_KEYS = ['taranturtle_projects_v1'] as const;
 const LEGACY_KEYS = ['taranturtle_v1', 'turtleflow_liam_v1'] as const;
 
 export interface ProjectsWorkspaceState {
@@ -67,8 +68,9 @@ function createDefaultWorkspace(): ProjectsWorkspaceState {
 
 export function loadProjectsWorkspace(): ProjectsWorkspaceState {
   try {
-    const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
-    if (raw) {
+    for (const storageKey of [PROJECTS_STORAGE_KEY, ...LEGACY_WORKSPACE_KEYS]) {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) continue;
       const parsed = JSON.parse(raw) as Partial<ProjectsWorkspaceState>;
       if (Array.isArray(parsed.projects) && parsed.projects.length > 0) {
         const validProjects = parsed.projects.filter(

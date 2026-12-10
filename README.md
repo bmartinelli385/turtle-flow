@@ -1,4 +1,4 @@
-# Taranturtle
+# ArachnoShell
 
 Process Flow & Cross-Process Utilization Mapper built with React, TypeScript, React Flow (`@xyflow/react`), ELK (`elkjs`), and Vite.
 

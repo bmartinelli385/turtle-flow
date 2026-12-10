@@ -1,4 +1,4 @@
-name: Deploy Taranturtle to GitHub Pages
+name: Deploy ArachnoShell to GitHub Pages
 
 on:
   push:

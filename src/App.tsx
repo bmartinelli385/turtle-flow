@@ -981,7 +981,7 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${system.systemName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_taranturtle.json`;
+    link.download = `${system.systemName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_arachnoshell.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify('Exported project JSON');
@@ -1012,7 +1012,7 @@ export function App() {
         setUtilSelectedIds([]);
         notify(`Imported project "${importedProject.name}"`);
       } catch {
-        notify('Invalid Taranturtle JSON file');
+        notify('Invalid ArachnoShell JSON file');
       }
     };
     reader.readAsText(file);
@@ -1051,7 +1051,7 @@ export function App() {
             <Hexagon size={17} />
           </div>
 
-          <h1 className="tf-brand-title">Taranturtle</h1>
+          <h1 className="tf-brand-title">ArachnoShell</h1>
 
           <ProjectSwitcher
             projects={workspace.projects}
