@@ -109,14 +109,6 @@ export function ConnectorKey({ mode, expanded, onToggle }: ConnectorKeyProps) {
                 <span>Selected process or hovered link</span>
               </div>
             </div>
-
-            <div className="tf-connector-key-row">
-              <ConnectorSwatch color="#60a5fa" dashed />
-              <div className="tf-connector-key-text">
-                <strong>Live Connector</strong>
-                <span>Wire being drawn to target</span>
-              </div>
-            </div>
           </div>
 
           <div className="tf-connector-key-ports">
