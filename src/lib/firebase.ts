@@ -1,4 +1,5 @@
 import { deleteApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
+import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
 export const FIREBASE_CONFIG_STORAGE_KEY = 'arachnoshell_firebase_config_v1';
@@ -11,6 +12,7 @@ export interface FirebaseWebConfig {
   storageBucket: string;
   messagingSenderId: string;
   appId: string;
+  measurementId?: string;
   workspaceId: string;
 }
 
@@ -59,6 +61,10 @@ export function getEnvFirebaseConfig(): FirebaseWebConfig | null {
         ? env.VITE_FIREBASE_MESSAGING_SENDER_ID.trim()
         : '',
     appId: typeof env.VITE_FIREBASE_APP_ID === 'string' ? env.VITE_FIREBASE_APP_ID.trim() : '',
+    measurementId:
+      typeof env.VITE_FIREBASE_MEASUREMENT_ID === 'string'
+        ? env.VITE_FIREBASE_MEASUREMENT_ID.trim()
+        : '',
     workspaceId: normalizeWorkspaceId(
       typeof env.VITE_FIREBASE_WORKSPACE_ID === 'string'
         ? env.VITE_FIREBASE_WORKSPACE_ID
@@ -75,6 +81,7 @@ export function getEnvFirebaseConfig(): FirebaseWebConfig | null {
     storageBucket: candidate.storageBucket || `${candidate.projectId}.firebasestorage.app`,
     messagingSenderId: candidate.messagingSenderId || '',
     appId: candidate.appId,
+    measurementId: candidate.measurementId || undefined,
     workspaceId: normalizeWorkspaceId(candidate.workspaceId),
   };
 }
@@ -95,6 +102,7 @@ export function loadFirebaseConfig(): LoadedFirebaseConfig | null {
               parsed.storageBucket?.trim() || `${parsed.projectId.trim()}.firebasestorage.app`,
             messagingSenderId: parsed.messagingSenderId?.trim() || '',
             appId: parsed.appId.trim(),
+            measurementId: parsed.measurementId?.trim() || undefined,
             workspaceId: normalizeWorkspaceId(parsed.workspaceId),
           },
         };
@@ -124,6 +132,7 @@ export function saveFirebaseConfig(config: FirebaseWebConfig): FirebaseWebConfig
     storageBucket: config.storageBucket.trim() || `${config.projectId.trim()}.firebasestorage.app`,
     messagingSenderId: config.messagingSenderId.trim(),
     appId: config.appId.trim(),
+    measurementId: config.measurementId?.trim() || undefined,
     workspaceId: normalizeWorkspaceId(config.workspaceId),
   };
 
@@ -169,6 +178,7 @@ export function parseFirebaseConfigSnippet(raw: string): Partial<FirebaseWebConf
   const storageBucket = extractField('storageBucket');
   const messagingSenderId = extractField('messagingSenderId');
   const appId = extractField('appId');
+  const measurementId = extractField('measurementId');
   const workspaceId = extractField('workspaceId');
 
   if (!apiKey && !projectId && !appId) {
@@ -182,20 +192,25 @@ export function parseFirebaseConfigSnippet(raw: string): Partial<FirebaseWebConf
     storageBucket,
     messagingSenderId,
     appId,
+    measurementId: measurementId || undefined,
     workspaceId: workspaceId || undefined,
   };
 }
 
 export function buildEnvSnippet(config: FirebaseWebConfig): string {
-  return [
+  const lines = [
     `VITE_FIREBASE_API_KEY=${config.apiKey}`,
     `VITE_FIREBASE_AUTH_DOMAIN=${config.authDomain}`,
     `VITE_FIREBASE_PROJECT_ID=${config.projectId}`,
     `VITE_FIREBASE_STORAGE_BUCKET=${config.storageBucket}`,
     `VITE_FIREBASE_MESSAGING_SENDER_ID=${config.messagingSenderId}`,
     `VITE_FIREBASE_APP_ID=${config.appId}`,
-    `VITE_FIREBASE_WORKSPACE_ID=${normalizeWorkspaceId(config.workspaceId)}`,
-  ].join('\n');
+  ];
+  if (config.measurementId) {
+    lines.push(`VITE_FIREBASE_MEASUREMENT_ID=${config.measurementId}`);
+  }
+  lines.push(`VITE_FIREBASE_WORKSPACE_ID=${normalizeWorkspaceId(config.workspaceId)}`);
+  return lines.join('\n');
 }
 
 let activeSignature: string | null = null;
@@ -203,7 +218,7 @@ let activeApp: FirebaseApp | null = null;
 let activeDb: Firestore | null = null;
 
 function configSignature(config: FirebaseWebConfig): string {
-  return `${config.projectId}::${config.apiKey}::${config.appId}`;
+  return `${config.projectId}::${config.apiKey}::${config.appId}::${config.measurementId ?? ''}`;
 }
 
 export async function getOrInitFirestore(config: FirebaseWebConfig): Promise<Firestore> {
@@ -232,9 +247,23 @@ export async function getOrInitFirestore(config: FirebaseWebConfig): Promise<Fir
       storageBucket: config.storageBucket || undefined,
       messagingSenderId: config.messagingSenderId || undefined,
       appId: config.appId,
+      measurementId: config.measurementId || undefined,
     },
     appName,
   );
+
+  // Initialize Analytics safely when measurementId is present and browser supports it
+  if (config.measurementId) {
+    void isAnalyticsSupported()
+      .then((supported) => {
+        if (supported && activeApp === app) {
+          getAnalytics(app);
+        }
+      })
+      .catch(() => {
+        // Ignore Analytics failures in offline or restricted environments
+      });
+  }
 
   const db = getFirestore(app);
   activeApp = app;

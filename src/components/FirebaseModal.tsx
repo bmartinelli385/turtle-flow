@@ -79,6 +79,7 @@ export function FirebaseModal({
   const [storageBucket, setStorageBucket] = useState('');
   const [messagingSenderId, setMessagingSenderId] = useState('');
   const [appId, setAppId] = useState('');
+  const [measurementId, setMeasurementId] = useState('');
   const [workspaceId, setWorkspaceId] = useState('default');
   const [guideOpen, setGuideOpen] = useState(false);
 
@@ -91,6 +92,7 @@ export function FirebaseModal({
     setStorageBucket(config?.storageBucket ?? '');
     setMessagingSenderId(config?.messagingSenderId ?? '');
     setAppId(config?.appId ?? '');
+    setMeasurementId(config?.measurementId ?? '');
     setWorkspaceId(config?.workspaceId ?? 'default');
     setGuideOpen(!config);
   }, [open, config]);
@@ -105,6 +107,7 @@ export function FirebaseModal({
       storageBucket.trim() || (projectId.trim() ? `${projectId.trim()}.firebasestorage.app` : ''),
     messagingSenderId: messagingSenderId.trim(),
     appId: appId.trim(),
+    measurementId: measurementId.trim() || undefined,
     workspaceId: normalizeWorkspaceId(workspaceId),
   };
 
@@ -123,6 +126,7 @@ export function FirebaseModal({
     if (parsed.storageBucket) setStorageBucket(parsed.storageBucket);
     if (parsed.messagingSenderId) setMessagingSenderId(parsed.messagingSenderId);
     if (parsed.appId) setAppId(parsed.appId);
+    if (parsed.measurementId) setMeasurementId(parsed.measurementId);
     if (parsed.workspaceId) setWorkspaceId(parsed.workspaceId);
     setPasteText('');
     onNotify('Filled Firebase fields from snippet');
@@ -412,18 +416,33 @@ export function FirebaseModal({
               </div>
             </div>
 
-            <div>
-              <label className="tf-field-label" htmlFor="tf-fb-sender">
-                Messaging Sender ID (optional)
-              </label>
-              <input
-                id="tf-fb-sender"
-                type="text"
-                value={messagingSenderId}
-                onChange={(e) => setMessagingSenderId(e.target.value)}
-                placeholder="123456789012"
-                className="tf-input"
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label className="tf-field-label" htmlFor="tf-fb-sender">
+                  Messaging Sender ID (optional)
+                </label>
+                <input
+                  id="tf-fb-sender"
+                  type="text"
+                  value={messagingSenderId}
+                  onChange={(e) => setMessagingSenderId(e.target.value)}
+                  placeholder="123456789012"
+                  className="tf-input"
+                />
+              </div>
+              <div>
+                <label className="tf-field-label" htmlFor="tf-fb-measurement">
+                  Measurement ID (Analytics, optional)
+                </label>
+                <input
+                  id="tf-fb-measurement"
+                  type="text"
+                  value={measurementId}
+                  onChange={(e) => setMeasurementId(e.target.value)}
+                  placeholder="G-XXXXXXXXXX"
+                  className="tf-input"
+                />
+              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
