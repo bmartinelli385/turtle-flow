@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { ReactFlowProvider, type Viewport } from '@xyflow/react';
+import type { Firestore } from 'firebase/firestore';
 import {
+  AlertTriangle,
   BookOpen,
   Cable,
+  Cloud,
+  CloudOff,
   Download,
   EllipsisVertical,
   FileText,
@@ -10,6 +14,7 @@ import {
   GitBranch,
   Hexagon,
   LayoutGrid,
+  Loader2,
   Network,
   PanelLeft,
   Plus,
@@ -21,6 +26,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { ConnectorModal } from './components/ConnectorModal';
+import { FirebaseModal } from './components/FirebaseModal';
 import { FlowCanvas } from './components/FlowCanvas';
 import { FullTurtleView } from './components/FullTurtleView';
 import { GranularFlowchartView } from './components/GranularFlowchartView';
@@ -31,6 +37,22 @@ import { SystemModals } from './components/SystemModals';
 import { TurtleInspectorDrawer } from './components/TurtleInspectorDrawer';
 import { UsageMatrixView } from './components/UsageMatrixView';
 import { TEMPLATE_CATALOG } from './data/templates';
+import {
+  formatFirestoreError,
+  pullWorkspaceFromCloud,
+  pushWorkspaceToCloud,
+  subscribeToCloudWorkspace,
+  type CloudSyncStatus,
+} from './lib/cloudSync';
+import {
+  clearFirebaseConfig,
+  getOrInitFirestore,
+  loadFirebaseConfig,
+  saveFirebaseConfig,
+  teardownFirebase,
+  type FirebaseWebConfig,
+  type LoadedFirebaseConfig,
+} from './lib/firebase';
 import { analyzeSystem, getCatalogUsage } from './lib/graph';
 import {
   createProjectFromTemplate,
@@ -197,12 +219,25 @@ export function App() {
   const [utilSelectedIds, setUtilSelectedIds] = useState<string[]>([]);
   const [utilShowAllCategory, setUtilShowAllCategory] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [firebaseModalOpen, setFirebaseModalOpen] = useState(false);
+  const [firebaseConfigState, setFirebaseConfigState] = useState<LoadedFirebaseConfig | null>(() =>
+    loadFirebaseConfig(),
+  );
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
+    loadFirebaseConfig() ? 'connecting' : 'local',
+  );
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
   const [systemMenuOpen, setSystemMenuOpen] = useState(false);
   const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
   const [toast, setToast] = useState<string | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cloudDbRef = useRef<Firestore | null>(null);
+  const cloudReadyRef = useRef(false);
+  const isApplyingRemoteRef = useRef(false);
+  const cloudPushTimerRef = useRef<number | null>(null);
   const flowViewportByProjectRef = useRef<Record<string, Viewport>>({});
   const flowPositionsByProjectRef = useRef<
     Record<string, Record<string, { x: number; y: number }>>
@@ -226,10 +261,6 @@ export function App() {
     [],
   );
 
-  useEffect(() => {
-    saveProjectsWorkspace(workspace);
-  }, [workspace]);
-
   const notify = useCallback((message: string) => {
     setToast(message);
     if (toastTimerRef.current) {
@@ -237,6 +268,215 @@ export function App() {
     }
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
+
+  // Real-time Firestore cloud subscription when Firebase config is present
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+
+    if (cloudPushTimerRef.current !== null) {
+      window.clearTimeout(cloudPushTimerRef.current);
+      cloudPushTimerRef.current = null;
+    }
+
+    if (!firebaseConfigState) {
+      cloudDbRef.current = null;
+      cloudReadyRef.current = false;
+      setCloudStatus('local');
+      setCloudError(null);
+      void teardownFirebase();
+      return;
+    }
+
+    const { config } = firebaseConfigState;
+    setCloudStatus('connecting');
+    setCloudError(null);
+    cloudReadyRef.current = false;
+
+    void (async () => {
+      try {
+        const db = await getOrInitFirestore(config);
+        if (cancelled) return;
+        cloudDbRef.current = db;
+
+        unsubscribe = subscribeToCloudWorkspace(db, config.workspaceId, {
+          onInitialEmpty: () => {
+            if (cancelled) return;
+            setCloudStatus('saving');
+            void pushWorkspaceToCloud(db, config.workspaceId, editorStateRef.current.workspace)
+              .then(() => {
+                if (cancelled) return;
+                cloudReadyRef.current = true;
+                setCloudStatus('synced');
+                setCloudError(null);
+                setLastCloudSyncAt(new Date().toISOString());
+                notify(`Synced local projects to Firebase ("${config.projectId}")`);
+              })
+              .catch((err) => {
+                if (cancelled) return;
+                setCloudStatus('error');
+                setCloudError(formatFirestoreError(err));
+              });
+          },
+          onRemoteProjects: (remoteProjects, isInitialSnapshot) => {
+            if (cancelled) return;
+            isApplyingRemoteRef.current = true;
+            setEditorState((prev) => {
+              const currentActive = prev.workspace.activeProjectId;
+              const nextActiveId = remoteProjects.some((p) => p.id === currentActive)
+                ? currentActive
+                : remoteProjects[0].id;
+              return {
+                ...prev,
+                workspace: {
+                  projects: remoteProjects,
+                  activeProjectId: nextActiveId,
+                },
+              };
+            });
+            cloudReadyRef.current = true;
+            setCloudStatus('synced');
+            setCloudError(null);
+            setLastCloudSyncAt(new Date().toISOString());
+            if (isInitialSnapshot) {
+              notify(
+                `Loaded ${remoteProjects.length} ${remoteProjects.length === 1 ? 'project' : 'projects'} from Firebase ("${config.projectId}")`,
+              );
+            }
+          },
+          onSyncedSnapshot: () => {
+            if (cancelled) return;
+            cloudReadyRef.current = true;
+            setCloudStatus('synced');
+            setCloudError(null);
+            setLastCloudSyncAt(new Date().toISOString());
+          },
+          onError: (message) => {
+            if (cancelled) return;
+            setCloudStatus('error');
+            setCloudError(message);
+          },
+        });
+      } catch (err) {
+        if (cancelled) return;
+        setCloudStatus('error');
+        setCloudError(formatFirestoreError(err));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+      if (cloudPushTimerRef.current !== null) {
+        window.clearTimeout(cloudPushTimerRef.current);
+        cloudPushTimerRef.current = null;
+      }
+    };
+  }, [firebaseConfigState, notify]);
+
+  // Persist locally on every edit and debounce cloud push to Firestore when connected
+  useEffect(() => {
+    saveProjectsWorkspace(workspace);
+
+    if (isApplyingRemoteRef.current) {
+      isApplyingRemoteRef.current = false;
+      return;
+    }
+
+    if (!firebaseConfigState || !cloudDbRef.current || !cloudReadyRef.current) {
+      return;
+    }
+
+    if (cloudPushTimerRef.current !== null) {
+      window.clearTimeout(cloudPushTimerRef.current);
+    }
+
+    const db = cloudDbRef.current;
+    const workspaceId = firebaseConfigState.config.workspaceId;
+
+    cloudPushTimerRef.current = window.setTimeout(() => {
+      cloudPushTimerRef.current = null;
+      setCloudStatus('saving');
+      void pushWorkspaceToCloud(db, workspaceId, workspace)
+        .then(() => {
+          setCloudStatus('synced');
+          setCloudError(null);
+          setLastCloudSyncAt(new Date().toISOString());
+        })
+        .catch((err) => {
+          setCloudStatus('error');
+          setCloudError(formatFirestoreError(err));
+        });
+    }, 500);
+  }, [workspace, firebaseConfigState]);
+
+  const handleConnectFirebase = useCallback(
+    (nextConfig: FirebaseWebConfig) => {
+      const saved = saveFirebaseConfig(nextConfig);
+      setFirebaseConfigState({ config: saved, source: 'runtime' });
+      notify(`Connecting to Firebase project "${saved.projectId}"…`);
+    },
+    [notify],
+  );
+
+  const handleDisconnectFirebase = useCallback(() => {
+    clearFirebaseConfig();
+    setFirebaseConfigState(null);
+    setCloudStatus('local');
+    setCloudError(null);
+    setLastCloudSyncAt(null);
+    notify('Disconnected from Firebase (using local browser storage)');
+  }, [notify]);
+
+  const handlePushCloudNow = useCallback(() => {
+    if (!firebaseConfigState || !cloudDbRef.current) return;
+    setCloudStatus('saving');
+    void pushWorkspaceToCloud(
+      cloudDbRef.current,
+      firebaseConfigState.config.workspaceId,
+      editorStateRef.current.workspace,
+    )
+      .then(() => {
+        cloudReadyRef.current = true;
+        setCloudStatus('synced');
+        setCloudError(null);
+        setLastCloudSyncAt(new Date().toISOString());
+        notify('Pushed local projects to Firebase');
+      })
+      .catch((err) => {
+        setCloudStatus('error');
+        setCloudError(formatFirestoreError(err));
+      });
+  }, [firebaseConfigState, notify]);
+
+  const handlePullCloudNow = useCallback(() => {
+    if (!firebaseConfigState || !cloudDbRef.current) return;
+    setCloudStatus('connecting');
+    void pullWorkspaceFromCloud(cloudDbRef.current, firebaseConfigState.config.workspaceId)
+      .then((remote) => {
+        if (!remote) {
+          setCloudStatus('synced');
+          notify('No projects found in cloud workspace yet');
+          return;
+        }
+        isApplyingRemoteRef.current = true;
+        setEditorState((prev) => ({
+          ...prev,
+          workspace: remote,
+        }));
+        cloudReadyRef.current = true;
+        setCloudStatus('synced');
+        setCloudError(null);
+        setLastCloudSyncAt(new Date().toISOString());
+        notify(`Pulled ${remote.projects.length} project(s) from Firebase`);
+      })
+      .catch((err) => {
+        setCloudStatus('error');
+        setCloudError(formatFirestoreError(err));
+      });
+  }, [firebaseConfigState, notify]);
 
   const handleUndo = useCallback(() => {
     const current = editorStateRef.current;
@@ -349,7 +589,13 @@ export function App() {
             target.tagName === 'SELECT' ||
             target.isContentEditable),
       );
-      if (isEditable || connectorModalOpen || modal.kind !== 'none' || quickSearchOpen) {
+      if (
+        isEditable ||
+        connectorModalOpen ||
+        firebaseModalOpen ||
+        modal.kind !== 'none' ||
+        quickSearchOpen
+      ) {
         return;
       }
 
@@ -363,7 +609,7 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleUndo, handleRedo, connectorModalOpen, modal.kind, quickSearchOpen]);
+  }, [handleUndo, handleRedo, connectorModalOpen, firebaseModalOpen, modal.kind, quickSearchOpen]);
 
   useEffect(() => {
     if (mode === 'utilization' && utilSelectedIds.length === 0 && system.catalog.length > 0) {
@@ -1342,6 +1588,40 @@ export function App() {
 
           <button
             type="button"
+            className={`tf-btn tf-btn-cloud-${cloudStatus}`}
+            title={
+              cloudStatus === 'synced'
+                ? `Firebase Cloud Synced (${firebaseConfigState?.config.projectId} / ${firebaseConfigState?.config.workspaceId})`
+                : cloudStatus === 'connecting' || cloudStatus === 'saving'
+                  ? 'Syncing with Firebase Firestore…'
+                  : cloudStatus === 'error'
+                    ? `Firebase Sync Error: ${cloudError ?? 'Click to configure'}`
+                    : 'Local Storage Only — Click to connect Firebase Firestore Cloud Sync'
+            }
+            onClick={() => setFirebaseModalOpen(true)}
+          >
+            {cloudStatus === 'synced' ? (
+              <Cloud size={13} style={{ color: '#22c55e' }} />
+            ) : cloudStatus === 'connecting' || cloudStatus === 'saving' ? (
+              <Loader2 size={13} className="tf-spin" style={{ color: '#38bdf8' }} />
+            ) : cloudStatus === 'error' ? (
+              <AlertTriangle size={13} style={{ color: '#f59e0b' }} />
+            ) : (
+              <CloudOff size={13} />
+            )}
+            <span>
+              {cloudStatus === 'synced'
+                ? 'Cloud'
+                : cloudStatus === 'connecting' || cloudStatus === 'saving'
+                  ? 'Syncing…'
+                  : cloudStatus === 'error'
+                    ? 'Cloud Error'
+                    : 'Firebase'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             className="tf-btn"
             onClick={() => setModal({ kind: 'registry', category: 'io' })}
           >
@@ -1751,6 +2031,22 @@ export function App() {
         onSwitchRegistryCategory={(category) => setModal({ kind: 'registry', category })}
         onRenameSystem={(name) => setSystem((prev) => ({ ...prev, systemName: name }))}
         onConfirmDeleteAutoLink={handleConfirmDeleteAutoLink}
+        onNotify={notify}
+      />
+
+      <FirebaseModal
+        open={firebaseModalOpen}
+        config={firebaseConfigState?.config ?? null}
+        configSource={firebaseConfigState?.source ?? null}
+        status={cloudStatus}
+        errorMessage={cloudError}
+        lastSyncedAt={lastCloudSyncAt}
+        localProjectCount={workspace.projects.length}
+        onClose={() => setFirebaseModalOpen(false)}
+        onConnect={handleConnectFirebase}
+        onDisconnect={handleDisconnectFirebase}
+        onPushNow={handlePushCloudNow}
+        onPullNow={handlePullCloudNow}
         onNotify={notify}
       />
 
