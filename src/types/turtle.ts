@@ -67,7 +67,7 @@ export interface ProjectRecord {
 export type TemplateKey = 'electronics_mfg' | 'manufacturing' | 'business' | 'blank';
 
 export type WorkspaceMode = 'flow' | 'utilization';
-export type FlowViewMode = 'canvas' | 'turtle';
+export type FlowViewMode = 'canvas' | 'turtle' | 'flowchart';
 export type UtilizationViewMode = 'graph' | 'matrix';
 export type NodeShowMode = 'IO_HANDLES' | 'FULL_TURTLE' | 'SHELL_ONLY';
 export type UtilCategoryFilter = 'all' | CatalogCategory;
@@ -276,3 +276,48 @@ export interface NewProcessDraft {
   description: string;
   prelinkOutputId?: string;
 }
+
+export type FlowchartOrientation = 'LR' | 'TB';
+
+export type GranularStepShape = 'start' | 'end' | 'decision' | 'process';
+
+export interface GranularStageNodeData extends Record<string, unknown> {
+  processId: string;
+  code: string;
+  name: string;
+  systemType: SystemDomain | string;
+  owner: string;
+  stepCount: number;
+  isSelected: boolean;
+  colorAccent: string;
+  orientation: FlowchartOrientation;
+  laneWidth: number;
+  laneHeight: number;
+  onAddStep: (processId: string) => void;
+  onOpenTurtle: (processId: string) => void;
+  onSelectStage: (processId: string) => void;
+}
+
+export interface GranularStepNodeData extends Record<string, unknown> {
+  stepKey: string;
+  processId: string;
+  processCode: string;
+  processName: string;
+  processDomain: SystemDomain | string;
+  colorAccent: string;
+  orientation: FlowchartOrientation;
+  stepIndex: number;
+  totalStepsInStage: number;
+  text: string;
+  shape: GranularStepShape;
+  isSelected: boolean;
+  isStageSelected: boolean;
+  isEmptyPlaceholder?: boolean;
+  onEditText: (processId: string, stepIndex: number, nextText: string) => void;
+  onInsertAfter: (processId: string, afterIndex: number) => void;
+  onMoveStep: (processId: string, stepIndex: number, direction: -1 | 1) => void;
+  onDeleteStep: (processId: string, stepIndex: number) => void;
+  onSelectStep: (stepKey: string, processId: string) => void;
+  onOpenTurtle: (processId: string) => void;
+}
+

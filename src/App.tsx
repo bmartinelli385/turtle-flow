@@ -7,6 +7,7 @@ import {
   EllipsisVertical,
   FileText,
   Flame,
+  GitBranch,
   Hexagon,
   LayoutGrid,
   Network,
@@ -22,6 +23,7 @@ import {
 import { ConnectorModal } from './components/ConnectorModal';
 import { FlowCanvas } from './components/FlowCanvas';
 import { FullTurtleView } from './components/FullTurtleView';
+import { GranularFlowchartView } from './components/GranularFlowchartView';
 import { LeftSidebar } from './components/LeftSidebar';
 import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { QuickSearchModal } from './components/QuickSearchModal';
@@ -406,6 +408,131 @@ export function App() {
       );
     },
     [setSystem],
+  );
+
+  const handleUpdateActivity = useCallback(
+    (processId: string, stepIndex: number, text: string) => {
+      setSystem(
+        (prev) => {
+          const proc = prev.processes.find((p) => p.id === processId);
+          if (!proc || stepIndex < 0 || stepIndex >= proc.activities.length) return prev;
+          if (proc.activities[stepIndex] === text) return prev;
+          const nextActivities = proc.activities.map((act, idx) =>
+            idx === stepIndex ? text : act,
+          );
+          return {
+            ...prev,
+            processes: prev.processes.map((p) =>
+              p.id === processId ? { ...p, activities: nextActivities } : p,
+            ),
+          };
+        },
+        { coalesceKey: `activity:${processId}:${stepIndex}` },
+      );
+    },
+    [setSystem],
+  );
+
+  const handleAddActivity = useCallback(
+    (processId: string, text: string, afterIndex?: number) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      setSystem((prev) => {
+        const proc = prev.processes.find((p) => p.id === processId);
+        if (!proc) return prev;
+        const nextActivities = [...proc.activities];
+        if (
+          typeof afterIndex === 'number' &&
+          afterIndex >= 0 &&
+          afterIndex < nextActivities.length
+        ) {
+          nextActivities.splice(afterIndex + 1, 0, trimmed);
+        } else {
+          nextActivities.push(trimmed);
+        }
+        notify(`Added step to ${proc.code}`);
+        return {
+          ...prev,
+          processes: prev.processes.map((p) =>
+            p.id === processId ? { ...p, activities: nextActivities } : p,
+          ),
+        };
+      });
+    },
+    [notify, setSystem],
+  );
+
+  const handleDeleteActivity = useCallback(
+    (processId: string, stepIndex: number) => {
+      setSystem((prev) => {
+        const proc = prev.processes.find((p) => p.id === processId);
+        if (!proc || stepIndex < 0 || stepIndex >= proc.activities.length) return prev;
+        const nextActivities = proc.activities.filter((_, idx) => idx !== stepIndex);
+        notify(`Removed step from ${proc.code}`);
+        return {
+          ...prev,
+          processes: prev.processes.map((p) =>
+            p.id === processId ? { ...p, activities: nextActivities } : p,
+          ),
+        };
+      });
+    },
+    [notify, setSystem],
+  );
+
+  const handleMoveActivity = useCallback(
+    (processId: string, stepIndex: number, direction: -1 | 1) => {
+      setSystem((prev) => {
+        const proc = prev.processes.find((p) => p.id === processId);
+        if (!proc) return prev;
+        const targetIndex = stepIndex + direction;
+        if (
+          stepIndex < 0 ||
+          stepIndex >= proc.activities.length ||
+          targetIndex < 0 ||
+          targetIndex >= proc.activities.length
+        ) {
+          return prev;
+        }
+        const nextActivities = [...proc.activities];
+        const [moved] = nextActivities.splice(stepIndex, 1);
+        nextActivities.splice(targetIndex, 0, moved);
+        return {
+          ...prev,
+          processes: prev.processes.map((p) =>
+            p.id === processId ? { ...p, activities: nextActivities } : p,
+          ),
+        };
+      });
+    },
+    [setSystem],
+  );
+
+  const handleTransferActivityToProcess = useCallback(
+    (fromProcessId: string, stepIndex: number, toProcessId: string) => {
+      if (fromProcessId === toProcessId) return;
+      setSystem((prev) => {
+        const fromProc = prev.processes.find((p) => p.id === fromProcessId);
+        const toProc = prev.processes.find((p) => p.id === toProcessId);
+        if (!fromProc || !toProc) return prev;
+        if (stepIndex < 0 || stepIndex >= fromProc.activities.length) return prev;
+
+        const stepText = fromProc.activities[stepIndex];
+        const nextFromActivities = fromProc.activities.filter((_, idx) => idx !== stepIndex);
+        const nextToActivities = [...toProc.activities, stepText];
+
+        notify(`Moved step from ${fromProc.code} to ${toProc.code}`);
+        return {
+          ...prev,
+          processes: prev.processes.map((p) => {
+            if (p.id === fromProcessId) return { ...p, activities: nextFromActivities };
+            if (p.id === toProcessId) return { ...p, activities: nextToActivities };
+            return p;
+          }),
+        };
+      });
+    },
+    [notify, setSystem],
   );
 
   const handleAddOrLinkItem = useCallback(
@@ -1107,6 +1234,14 @@ export function App() {
                 <Hexagon size={13} />
                 <span>Turtle Diagram</span>
               </button>
+              <button
+                type="button"
+                className={`tf-seg-btn ${flowView === 'flowchart' ? 'active-soft' : ''}`}
+                onClick={() => setFlowView('flowchart')}
+              >
+                <GitBranch size={13} />
+                <span>Granular Flowchart</span>
+              </button>
             </div>
           ) : (
             <div className="tf-segmented">
@@ -1170,7 +1305,7 @@ export function App() {
             aria-pressed={connectorMode}
             title="Connector Tool: manually link an Output to an Input (even with different names)"
             onClick={() => {
-              if (mode === 'flow' && flowView === 'turtle') {
+              if (mode === 'flow' && (flowView === 'turtle' || flowView === 'flowchart')) {
                 handleOpenConnectorModal({
                   sourceProcessId: selectedProcess?.id,
                   sourceOutputId: selectedProcess?.outputs[0],
@@ -1438,6 +1573,26 @@ export function App() {
               }
               onDeleteManualLink={handleDeleteManualLink}
               onJumpUtilization={handleJumpUtilization}
+            />
+          ) : mode === 'flow' && flowView === 'flowchart' ? (
+            <GranularFlowchartView
+              system={system}
+              selectedProcessId={selectedProcess?.id ?? null}
+              onSelectProcess={(id) => setSelectedProcessId(id)}
+              onOpenFullTurtle={(id) => {
+                setSelectedProcessId(id);
+                setMode('flow');
+                setFlowView('turtle');
+              }}
+              onUpdateActivity={handleUpdateActivity}
+              onAddActivity={handleAddActivity}
+              onDeleteActivity={handleDeleteActivity}
+              onMoveActivity={handleMoveActivity}
+              onTransferActivityToProcess={handleTransferActivityToProcess}
+              onOpenNewProcessModal={() => setModal({ kind: 'new_process' })}
+              onOpenConnectorModal={handleOpenConnectorModal}
+              onDeleteManualLink={handleDeleteManualLink}
+              onRequestDeleteAutoLink={handleRequestDeleteAutoLink}
             />
           ) : mode === 'utilization' && utilView === 'matrix' ? (
             <UsageMatrixView
