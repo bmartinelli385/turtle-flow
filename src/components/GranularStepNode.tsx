@@ -25,6 +25,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -59,6 +60,7 @@ export function GranularStageNode({ data }: NodeProps<GranularStageFlowNode>) {
     orientation,
     onAddStep,
     onOpenTurtle,
+    onDeleteProcess,
     onSelectStage,
   } = data;
 
@@ -100,7 +102,7 @@ export function GranularStageNode({ data }: NodeProps<GranularStageFlowNode>) {
             {systemType && (
               <span
                 className="tf-gf-stage-domain"
-                style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 102 }}
+                style={{ overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 86 }}
                 title={systemType}
               >
                 {systemType}
@@ -108,7 +110,7 @@ export function GranularStageNode({ data }: NodeProps<GranularStageFlowNode>) {
             )}
           </div>
 
-          <div className="tf-gf-stage-right" style={{ gap: 4 }}>
+          <div className="tf-gf-stage-right" style={{ gap: 3 }}>
             <button
               type="button"
               className="tf-btn tf-gf-stage-add-btn nodrag nopan"
@@ -135,6 +137,21 @@ export function GranularStageNode({ data }: NodeProps<GranularStageFlowNode>) {
             >
               <Maximize2 size={13} />
             </button>
+
+            {onDeleteProcess && (
+              <button
+                type="button"
+                className="tf-icon-btn tf-icon-btn-danger nodrag nopan"
+                title={`Delete process ${code}`}
+                aria-label={`Delete process ${code}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteProcess(processId);
+                }}
+              >
+                <Trash2 size={12} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -204,6 +221,21 @@ export function GranularStageNode({ data }: NodeProps<GranularStageFlowNode>) {
         >
           <Maximize2 size={13} />
         </button>
+
+        {onDeleteProcess && (
+          <button
+            type="button"
+            className="tf-icon-btn tf-icon-btn-danger nodrag nopan"
+            title={`Delete process ${code}`}
+            aria-label={`Delete process ${code}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDeleteProcess(processId);
+            }}
+          >
+            <Trash2 size={13} />
+          </button>
+        )}
       </div>
     </div>
   );

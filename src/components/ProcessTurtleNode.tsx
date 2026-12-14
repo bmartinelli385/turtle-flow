@@ -1,5 +1,16 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { ArrowRight, FileText, Flame, Gauge, Layers, Maximize2, Plus, Users, Wrench } from 'lucide-react';
+import {
+  ArrowRight,
+  FileText,
+  Flame,
+  Gauge,
+  Layers,
+  Maximize2,
+  Plus,
+  Trash2,
+  Users,
+  Wrench,
+} from 'lucide-react';
 import { inputHandleId, outputHandleId } from '../lib/graph';
 import { CATEGORY_META, OUTPUT_COLOR, type ProcessNodeData } from '../types/turtle';
 
@@ -25,6 +36,7 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
     onConnectorPickNewOutput,
     onConnectorPickNewInput,
     onOpenTurtle,
+    onDeleteProcess,
     onJumpUtilization,
   } = data;
 
@@ -120,8 +132,9 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
           )}
           <button
             type="button"
-            className="tf-icon-btn nodrag"
+            className="tf-icon-btn nodrag nopan"
             title="Open full Turtle Diagram view"
+            aria-label={`Open ${process.code} in Turtle View`}
             onClick={(e) => {
               e.stopPropagation();
               onOpenTurtle(process.id);
@@ -129,6 +142,20 @@ export function ProcessTurtleNode({ data }: NodeProps<ProcessTurtleNodeType>) {
           >
             <Maximize2 size={14} />
           </button>
+          {onDeleteProcess && !utilizationMode && (
+            <button
+              type="button"
+              className="tf-icon-btn tf-icon-btn-danger nodrag nopan"
+              title={`Delete ${process.code} — ${process.name}`}
+              aria-label={`Delete ${process.code}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteProcess(process.id);
+              }}
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
         </div>
       </div>
 

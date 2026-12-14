@@ -129,6 +129,7 @@ interface FlowCanvasProps {
   onRequestDeleteAutoLink: (draft: AutoLinkDeleteDraft) => void;
   onSelectProcess: (processId: string) => void;
   onOpenFullTurtle: (processId: string) => void;
+  onDeleteProcess: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
   onConnectUtilization: (itemId: string, processId: string) => void;
   onNotify: (message: string) => void;
@@ -158,6 +159,7 @@ export function FlowCanvas({
   onRequestDeleteAutoLink,
   onSelectProcess,
   onOpenFullTurtle,
+  onDeleteProcess,
   onJumpUtilization,
   onConnectUtilization,
   onNotify,
@@ -386,6 +388,7 @@ export function FlowCanvas({
   const callbacks = useMemo(
     () => ({
       onOpenTurtle: onOpenFullTurtle,
+      onDeleteProcess,
       onJumpUtilization,
       onConnectorPickOutput: handleConnectorPickOutput,
       onConnectorPickInput: handleConnectorPickInput,
@@ -397,6 +400,7 @@ export function FlowCanvas({
     }),
     [
       onOpenFullTurtle,
+      onDeleteProcess,
       onJumpUtilization,
       handleConnectorPickOutput,
       handleConnectorPickInput,

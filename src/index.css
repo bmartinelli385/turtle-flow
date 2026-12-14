@@ -206,6 +206,12 @@ textarea {
   color: var(--foreground, #e6edf3);
 }
 
+.tf-icon-btn-danger:hover {
+  background: color-mix(in srgb, var(--error, #ef4444) 18%, transparent);
+  border-color: color-mix(in srgb, var(--error, #ef4444) 40%, transparent);
+  color: var(--error, #f87171);
+}
+
 .tf-kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;

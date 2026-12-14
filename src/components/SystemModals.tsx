@@ -28,6 +28,7 @@ interface SystemModalsProps {
     draft: AutoLinkDeleteDraft,
     side: 'target_input' | 'source_output' | 'both',
   ) => void;
+  onConfirmDeleteProcess: (processId: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -43,6 +44,7 @@ export function SystemModals({
   onSwitchRegistryCategory,
   onRenameSystem,
   onConfirmDeleteAutoLink,
+  onConfirmDeleteProcess,
   onNotify,
 }: SystemModalsProps) {
   const [code, setCode] = useState('');
@@ -731,6 +733,105 @@ export function SystemModals({
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
               <button type="button" className="tf-btn" onClick={onClose}>
                 Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (modal.kind === 'confirm_delete_process') {
+    const proc = system.processes.find((p) => p.id === modal.processId);
+    if (!proc) return null;
+
+    const connectedLinks = analyzeSystem(system).links.filter(
+      (link) => link.sourceProcessId === proc.id || link.targetProcessId === proc.id,
+    ).length;
+
+    return (
+      <div className="tf-overlay" onClick={onClose}>
+        <div
+          className="tf-modal"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="tf-delete-process-title"
+          style={{ maxWidth: 460 }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="tf-drawer-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertTriangle size={16} style={{ color: '#f87171', flexShrink: 0 }} />
+              <span id="tf-delete-process-title" style={{ fontWeight: 700, fontSize: 14 }}>
+                Delete Process Element?
+              </span>
+            </div>
+            <button type="button" className="tf-icon-btn" onClick={onClose}>
+              <X size={15} />
+            </button>
+          </div>
+
+          <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 12 }}>
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'color-mix(in srgb, #ef4444 12%, var(--content, #0f131b))',
+                border: '1px solid color-mix(in srgb, #ef4444 45%, var(--border, #262e3d))',
+                lineHeight: 1.45,
+                color: 'var(--foreground, #e6edf3)',
+              }}
+            >
+              You are about to remove{' '}
+              <strong style={{ color: '#fca5a5' }}>
+                {proc.code} — {proc.name}
+              </strong>{' '}
+              from this project.
+              <div style={{ marginTop: 6, color: 'var(--muted-foreground, #8b949e)' }}>
+                Includes{' '}
+                <strong>
+                  {proc.activities.length} {proc.activities.length === 1 ? 'step' : 'steps'}
+                </strong>
+                ,{' '}
+                <strong>
+                  {proc.inputs.length} {proc.inputs.length === 1 ? 'input' : 'inputs'}
+                </strong>
+                ,{' '}
+                <strong>
+                  {proc.outputs.length} {proc.outputs.length === 1 ? 'output' : 'outputs'}
+                </strong>
+                , and{' '}
+                <strong>
+                  {connectedLinks} connected {connectedLinks === 1 ? 'link' : 'links'}
+                </strong>
+                .
+              </div>
+            </div>
+
+            <div style={{ color: 'var(--muted-foreground, #8b949e)', lineHeight: 1.4 }}>
+              Shared items remain in the Registry, and you can restore this process anytime with{' '}
+              <code>Ctrl/Cmd+Z</code> Undo.
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button type="button" className="tf-btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="tf-btn tf-btn-danger"
+                style={{
+                  background: 'color-mix(in srgb, #ef4444 18%, var(--content, #10151e))',
+                  borderColor: 'color-mix(in srgb, #ef4444 55%, var(--border, #262e3d))',
+                  fontWeight: 600,
+                }}
+                onClick={() => {
+                  onConfirmDeleteProcess(proc.id);
+                  onClose();
+                }}
+              >
+                <Trash2 size={13} />
+                <span>Delete Process</span>
               </button>
             </div>
           </div>

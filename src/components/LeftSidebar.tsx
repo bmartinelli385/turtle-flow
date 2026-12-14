@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Flame, Network, Search } from 'lucide-react';
+import { Eye, EyeOff, Flame, Network, Search, Trash2 } from 'lucide-react';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
 import { computeSystemHeatmap } from '../lib/heatmap';
 import {
@@ -28,6 +28,7 @@ interface LeftSidebarProps {
   onProcessSearchChange: (value: string) => void;
   onSelectProcess: (processId: string) => void;
   onToggleProcessHidden: (processId: string) => void;
+  onDeleteProcess: (processId: string) => void;
   onRenameSystem: () => void;
   utilCategory: UtilCategoryFilter;
   onUtilCategoryChange: (category: UtilCategoryFilter) => void;
@@ -52,6 +53,7 @@ export function LeftSidebar({
   onProcessSearchChange,
   onSelectProcess,
   onToggleProcessHidden,
+  onDeleteProcess,
   onRenameSystem,
   utilCategory,
   onUtilCategoryChange,
@@ -188,6 +190,18 @@ export function LeftSidebar({
                       }}
                     >
                       {proc.hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="tf-icon-btn tf-icon-btn-danger"
+                      title={`Delete ${proc.code} — ${proc.name}`}
+                      aria-label={`Delete ${proc.code}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteProcess(proc.id);
+                      }}
+                    >
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 </div>

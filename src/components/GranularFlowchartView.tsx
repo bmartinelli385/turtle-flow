@@ -58,6 +58,7 @@ export interface GranularFlowchartViewProps {
   selectedProcessId: string | null;
   onSelectProcess: (processId: string) => void;
   onOpenFullTurtle: (processId: string) => void;
+  onDeleteProcess: (processId: string) => void;
   onUpdateActivity: (processId: string, stepIndex: number, text: string) => void;
   onAddActivity: (processId: string, text: string, afterIndex?: number) => void;
   onDeleteActivity: (processId: string, stepIndex: number) => void;
@@ -87,6 +88,7 @@ function GranularFlowchartInner({
   selectedProcessId,
   onSelectProcess,
   onOpenFullTurtle,
+  onDeleteProcess,
   onUpdateActivity,
   onAddActivity,
   onDeleteActivity,
@@ -266,6 +268,7 @@ function GranularFlowchartInner({
       onSelectStep: handleSelectStep,
       onSelectStage: handleSelectStage,
       onOpenTurtle: onOpenFullTurtle,
+      onDeleteProcess,
       onDeleteManualLink,
       onRequestDeleteAutoLink,
       onHoverEdge: setHoveredEdgeId,
@@ -279,6 +282,7 @@ function GranularFlowchartInner({
       handleSelectStep,
       handleSelectStage,
       onOpenFullTurtle,
+      onDeleteProcess,
       onDeleteManualLink,
       onRequestDeleteAutoLink,
     ],

@@ -39,6 +39,7 @@ export interface GranularFlowchartCallbacks {
   onSelectStep: (stepKey: string, processId: string) => void;
   onSelectStage: (processId: string) => void;
   onOpenTurtle: (processId: string) => void;
+  onDeleteProcess?: (processId: string) => void;
   onDeleteManualLink?: (manualLinkId: string) => void;
   onRequestDeleteAutoLink?: (draft: AutoLinkDeleteDraft) => void;
   onHoverEdge?: (edgeId: string | null) => void;
@@ -490,6 +491,7 @@ export function buildGranularFlowchart(
         laneHeight: metrics.laneHeight,
         onAddStep: callbacks.onAddStep,
         onOpenTurtle: callbacks.onOpenTurtle,
+        onDeleteProcess: callbacks.onDeleteProcess,
         onSelectStage: callbacks.onSelectStage,
       },
     });

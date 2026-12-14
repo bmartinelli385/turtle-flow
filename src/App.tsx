@@ -1233,8 +1233,12 @@ export function App() {
       }
       notify(`Deleted ${target.code}`);
     },
-    [system.processes, selectedProcessId, notify],
+    [system.processes, selectedProcessId, setSystem, notify],
   );
+
+  const handleRequestDeleteProcess = useCallback((processId: string) => {
+    setModal({ kind: 'confirm_delete_process', processId });
+  }, []);
 
   const handleJumpUtilization = useCallback(
     (itemId: string) => {
@@ -1756,6 +1760,7 @@ export function App() {
               ),
             }))
           }
+          onDeleteProcess={handleRequestDeleteProcess}
           onRenameSystem={() => setModal({ kind: 'rename_system' })}
           utilCategory={utilCategory}
           onUtilCategoryChange={setUtilCategory}
@@ -1852,6 +1857,7 @@ export function App() {
                 handleOpenConnectorModal({ sourceProcessId, sourceOutputId: outputId })
               }
               onDeleteManualLink={handleDeleteManualLink}
+              onDeleteProcess={handleRequestDeleteProcess}
               onJumpUtilization={handleJumpUtilization}
             />
           ) : mode === 'flow' && flowView === 'flowchart' ? (
@@ -1873,6 +1879,7 @@ export function App() {
               onOpenConnectorModal={handleOpenConnectorModal}
               onDeleteManualLink={handleDeleteManualLink}
               onRequestDeleteAutoLink={handleRequestDeleteAutoLink}
+              onDeleteProcess={handleRequestDeleteProcess}
             />
           ) : mode === 'utilization' && utilView === 'matrix' ? (
             <UsageMatrixView
@@ -1919,6 +1926,7 @@ export function App() {
                   setMode('flow');
                   setFlowView('turtle');
                 }}
+                onDeleteProcess={handleRequestDeleteProcess}
                 onJumpUtilization={handleJumpUtilization}
                 onConnectUtilization={handleConnectUtilization}
                 onNotify={notify}
@@ -1941,7 +1949,7 @@ export function App() {
             onAddOrLinkItem={handleAddOrLinkItem}
             onRemoveItem={handleRemoveItem}
             onDuplicateProcess={handleDuplicateProcess}
-            onDeleteProcess={handleDeleteProcess}
+            onDeleteProcess={handleRequestDeleteProcess}
             onNewLinkedProcess={(outputId) =>
               setModal({ kind: 'new_process', prelinkOutputId: outputId })
             }
@@ -2031,6 +2039,7 @@ export function App() {
         onSwitchRegistryCategory={(category) => setModal({ kind: 'registry', category })}
         onRenameSystem={(name) => setSystem((prev) => ({ ...prev, systemName: name }))}
         onConfirmDeleteAutoLink={handleConfirmDeleteAutoLink}
+        onConfirmDeleteProcess={handleDeleteProcess}
         onNotify={notify}
       />
 

@@ -161,6 +161,7 @@ export function estimateProcessNodeSize(
 
 export interface NodeCallbacks {
   onOpenTurtle: (processId: string) => void;
+  onDeleteProcess?: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
   onConnectorPickOutput?: (processId: string, outputId: string) => void;
   onConnectorPickInput?: (processId: string, inputId: string) => void;
@@ -211,6 +212,7 @@ export function buildFlowGraph(
         onConnectorPickNewOutput: callbacks.onConnectorPickNewOutput,
         onConnectorPickNewInput: callbacks.onConnectorPickNewInput,
         onOpenTurtle: callbacks.onOpenTurtle,
+        onDeleteProcess: callbacks.onDeleteProcess,
         onJumpUtilization: callbacks.onJumpUtilization,
       },
     };

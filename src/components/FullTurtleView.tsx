@@ -1,5 +1,15 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Cable, Flame, Network, Plus, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Cable,
+  Flame,
+  Network,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { analyzeSystem, getCatalogUsage } from '../lib/graph';
 import { computeSystemHeatmap, computeTurtleBoxHeatmaps } from '../lib/heatmap';
 import {
@@ -32,6 +42,7 @@ interface FullTurtleViewProps {
     existingItemId?: string,
   ) => void;
   onRemoveItem: (processId: string, field: TurtleLegField, itemId: string) => void;
+  onDeleteProcess: (processId: string) => void;
   onNewLinkedProcess: (outputItemId: string) => void;
   onConnectOutput: (sourceProcessId: string, outputItemId: string) => void;
   onDeleteManualLink: (manualLinkId: string) => void;
@@ -47,6 +58,7 @@ export function FullTurtleView({
   onUpdateField,
   onAddOrLinkItem,
   onRemoveItem,
+  onDeleteProcess,
   onNewLinkedProcess,
   onConnectOutput,
   onDeleteManualLink,
@@ -507,10 +519,21 @@ export function FullTurtleView({
           gap: 10,
         }}
       >
-        <button type="button" className="tf-btn" onClick={onBackToCanvas}>
-          <ArrowLeft size={14} />
-          <span>Back to Interactive Flow Canvas</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" className="tf-btn" onClick={onBackToCanvas}>
+            <ArrowLeft size={14} />
+            <span>Back to Interactive Flow Canvas</span>
+          </button>
+          <button
+            type="button"
+            className="tf-btn tf-btn-danger"
+            title={`Delete ${process.code} — ${process.name}`}
+            onClick={() => onDeleteProcess(process.id)}
+          >
+            <Trash2 size={13} />
+            <span>Delete Process</span>
+          </button>
+        </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12 }}>
           {heatmapEnabled && <HeatmapLegend compact />}

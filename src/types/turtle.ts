@@ -87,7 +87,8 @@ export type ActiveModal =
   | { kind: 'registry'; category: CatalogCategory }
   | { kind: 'audit' }
   | { kind: 'rename_system' }
-  | { kind: 'confirm_delete_autolink'; draft: AutoLinkDeleteDraft };
+  | { kind: 'confirm_delete_autolink'; draft: AutoLinkDeleteDraft }
+  | { kind: 'confirm_delete_process'; processId: string };
 
 export interface CategoryMeta {
   key: CatalogCategory;
@@ -236,6 +237,7 @@ export interface ProcessNodeData extends Record<string, unknown> {
   onConnectorPickNewOutput?: (processId: string) => void;
   onConnectorPickNewInput?: (processId: string) => void;
   onOpenTurtle: (processId: string) => void;
+  onDeleteProcess?: (processId: string) => void;
   onJumpUtilization: (itemId: string) => void;
 }
 
@@ -295,6 +297,7 @@ export interface GranularStageNodeData extends Record<string, unknown> {
   laneHeight: number;
   onAddStep: (processId: string) => void;
   onOpenTurtle: (processId: string) => void;
+  onDeleteProcess?: (processId: string) => void;
   onSelectStage: (processId: string) => void;
 }
 
