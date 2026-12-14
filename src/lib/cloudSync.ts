@@ -71,6 +71,7 @@ function parseProjectDoc(raw: unknown): ProjectRecord | null {
       manualLinks: Array.isArray(candidate.system.manualLinks)
         ? candidate.system.manualLinks
         : [],
+      granularLayout: candidate.system.granularLayout,
     },
   };
 }

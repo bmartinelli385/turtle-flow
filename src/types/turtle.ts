@@ -53,6 +53,7 @@ export interface ProcessSystem {
   catalog: CatalogItem[];
   processes: ProcessStep[];
   manualLinks?: ManualLink[];
+  granularLayout?: GranularLayoutState;
 }
 
 export interface ProjectRecord {
@@ -265,8 +266,14 @@ export interface AnimatedEdgeData extends Record<string, unknown> {
   autoLinkItemId?: string;
   isFlowchartEdge?: boolean;
   flowchartTooltip?: string;
+  stepFlowLinkId?: string;
+  autoStepEdgeKey?: string;
+  branchType?: GranularBranchType;
   onDeleteManualLink?: (manualLinkId: string) => void;
   onRequestDeleteAutoLink?: (draft: AutoLinkDeleteDraft) => void;
+  onDeleteStepFlowLink?: (linkId: string) => void;
+  onCycleStepFlowBranch?: (linkId: string) => void;
+  onSuppressAutoStepEdge?: (edgeKey: string) => void;
   onHoverEdge?: (edgeId: string | null) => void;
 }
 
@@ -283,6 +290,35 @@ export type FlowchartOrientation = 'LR' | 'TB';
 
 export type GranularStepShape = 'start' | 'end' | 'decision' | 'process';
 
+export type GranularBranchType = 'default' | 'yes' | 'no' | 'rework';
+
+export interface GranularStageBoxLayout {
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+}
+
+export interface GranularStepFlowLink {
+  id: string;
+  sourceProcessId: string;
+  sourceStepIndex: number;
+  targetProcessId: string;
+  targetStepIndex: number;
+  label?: string;
+  branchType?: GranularBranchType;
+  sourceHandle?: string;
+  targetHandle?: string;
+}
+
+export interface GranularLayoutState {
+  stagePositions?: Record<string, GranularStageBoxLayout>;
+  stepPositions?: Record<string, { x: number; y: number }>;
+  stepShapes?: Record<string, GranularStepShape>;
+  customStepLinks?: GranularStepFlowLink[];
+  suppressedStepEdges?: string[];
+}
+
 export interface GranularStageNodeData extends Record<string, unknown> {
   processId: string;
   code: string;
@@ -295,10 +331,16 @@ export interface GranularStageNodeData extends Record<string, unknown> {
   orientation: FlowchartOrientation;
   laneWidth: number;
   laneHeight: number;
+  headerHeight: number;
+  minBoxWidth: number;
+  minBoxHeight: number;
+  hasCustomStepPositions?: boolean;
   onAddStep: (processId: string) => void;
   onOpenTurtle: (processId: string) => void;
   onDeleteProcess?: (processId: string) => void;
   onSelectStage: (processId: string) => void;
+  onResizeStage?: (processId: string, box: GranularStageBoxLayout) => void;
+  onTidyStage?: (processId: string) => void;
 }
 
 export interface GranularStepNodeData extends Record<string, unknown> {
@@ -313,6 +355,7 @@ export interface GranularStepNodeData extends Record<string, unknown> {
   totalStepsInStage: number;
   text: string;
   shape: GranularStepShape;
+  shapeOverride?: GranularStepShape;
   isSelected: boolean;
   isStageSelected: boolean;
   isEmptyPlaceholder?: boolean;
@@ -322,5 +365,6 @@ export interface GranularStepNodeData extends Record<string, unknown> {
   onDeleteStep: (processId: string, stepIndex: number) => void;
   onSelectStep: (stepKey: string, processId: string) => void;
   onOpenTurtle: (processId: string) => void;
+  onChangeShape?: (processId: string, stepIndex: number, shape?: GranularStepShape) => void;
 }
 

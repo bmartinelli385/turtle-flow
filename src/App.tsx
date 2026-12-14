@@ -53,6 +53,13 @@ import {
   type FirebaseWebConfig,
   type LoadedFirebaseConfig,
 } from './lib/firebase';
+import {
+  cleanupGranularLayoutOnDeleteProcess,
+  remapGranularLayoutOnDelete,
+  remapGranularLayoutOnInsert,
+  remapGranularLayoutOnMove,
+  remapGranularLayoutOnTransfer,
+} from './lib/granularFlowchart';
 import { analyzeSystem, getCatalogUsage } from './lib/graph';
 import {
   createProjectFromTemplate,
@@ -70,6 +77,7 @@ import {
   type CatalogCategory,
   type ConnectorDraft,
   type FlowViewMode,
+  type GranularLayoutState,
   type ManualLink,
   type NewProcessDraft,
   type NodeShowMode,
@@ -687,12 +695,14 @@ export function App() {
         const proc = prev.processes.find((p) => p.id === processId);
         if (!proc) return prev;
         const nextActivities = [...proc.activities];
+        let insertIndex = nextActivities.length;
         if (
           typeof afterIndex === 'number' &&
           afterIndex >= 0 &&
           afterIndex < nextActivities.length
         ) {
-          nextActivities.splice(afterIndex + 1, 0, trimmed);
+          insertIndex = afterIndex + 1;
+          nextActivities.splice(insertIndex, 0, trimmed);
         } else {
           nextActivities.push(trimmed);
         }
@@ -702,6 +712,7 @@ export function App() {
           processes: prev.processes.map((p) =>
             p.id === processId ? { ...p, activities: nextActivities } : p,
           ),
+          granularLayout: remapGranularLayoutOnInsert(prev.granularLayout, processId, insertIndex),
         };
       });
     },
@@ -720,6 +731,7 @@ export function App() {
           processes: prev.processes.map((p) =>
             p.id === processId ? { ...p, activities: nextActivities } : p,
           ),
+          granularLayout: remapGranularLayoutOnDelete(prev.granularLayout, processId, stepIndex),
         };
       });
     },
@@ -748,6 +760,12 @@ export function App() {
           processes: prev.processes.map((p) =>
             p.id === processId ? { ...p, activities: nextActivities } : p,
           ),
+          granularLayout: remapGranularLayoutOnMove(
+            prev.granularLayout,
+            processId,
+            stepIndex,
+            targetIndex,
+          ),
         };
       });
     },
@@ -765,6 +783,7 @@ export function App() {
 
         const stepText = fromProc.activities[stepIndex];
         const nextFromActivities = fromProc.activities.filter((_, idx) => idx !== stepIndex);
+        const newTargetIndex = toProc.activities.length;
         const nextToActivities = [...toProc.activities, stepText];
 
         notify(`Moved step from ${fromProc.code} to ${toProc.code}`);
@@ -775,8 +794,34 @@ export function App() {
             if (p.id === toProcessId) return { ...p, activities: nextToActivities };
             return p;
           }),
+          granularLayout: remapGranularLayoutOnTransfer(
+            prev.granularLayout,
+            fromProcessId,
+            stepIndex,
+            toProcessId,
+            newTargetIndex,
+          ),
         };
       });
+    },
+    [notify, setSystem],
+  );
+
+  const handleUpdateGranularLayout = useCallback(
+    (
+      updater: (prev: GranularLayoutState) => GranularLayoutState,
+      options?: { coalesceKey?: string; notice?: string },
+    ) => {
+      setSystem(
+        (prev) => ({
+          ...prev,
+          granularLayout: updater(prev.granularLayout ?? {}),
+        }),
+        options?.coalesceKey ? { coalesceKey: options.coalesceKey } : undefined,
+      );
+      if (options?.notice) {
+        notify(options.notice);
+      }
     },
     [notify, setSystem],
   );
@@ -1227,6 +1272,7 @@ export function App() {
         manualLinks: (prev.manualLinks ?? []).filter(
           (link) => link.sourceProcessId !== processId && link.targetProcessId !== processId,
         ),
+        granularLayout: cleanupGranularLayoutOnDeleteProcess(prev.granularLayout, processId),
       }));
       if (selectedProcessId === processId) {
         setSelectedProcessId(system.processes.find((p) => p.id !== processId)?.id ?? null);
@@ -1380,6 +1426,7 @@ export function App() {
           catalog: parsed.catalog,
           processes: parsed.processes,
           manualLinks: Array.isArray(parsed.manualLinks) ? parsed.manualLinks : [],
+          granularLayout: parsed.granularLayout,
         });
         setWorkspace((prev) => ({
           projects: [importedProject, ...prev.projects],
@@ -1875,6 +1922,7 @@ export function App() {
               onDeleteActivity={handleDeleteActivity}
               onMoveActivity={handleMoveActivity}
               onTransferActivityToProcess={handleTransferActivityToProcess}
+              onUpdateGranularLayout={handleUpdateGranularLayout}
               onOpenNewProcessModal={() => setModal({ kind: 'new_process' })}
               onOpenConnectorModal={handleOpenConnectorModal}
               onDeleteManualLink={handleDeleteManualLink}

@@ -45,20 +45,44 @@ export function AnimatedFlowEdge({
   const isDimmed = Boolean(data?.isDimmed);
   const isManual = data?.edgeKind === 'manual_io_flow';
   const isUtilization = data?.edgeKind === 'utilization';
+  const isCustomStepFlow = Boolean(data?.stepFlowLinkId);
+  const isAutoStepFlow = Boolean(data?.autoStepEdgeKey);
+  const branchType = data?.branchType ?? 'default';
 
-  const strokeColor = isHighlighted
-    ? isUtilization
-      ? data?.categoryColor || 'var(--primary, #22c55e)'
-      : '#22c55e'
-    : isManual
-      ? '#3b82f6'
-      : data?.categoryColor || '#38bdf8';
+  const branchColor =
+    branchType === 'yes'
+      ? '#22c55e'
+      : branchType === 'no'
+        ? '#f87171'
+        : branchType === 'rework'
+          ? '#f59e0b'
+          : data?.categoryColor || '#38bdf8';
 
-  const markerEnd = isHighlighted
-    ? 'url(#tfArrowActive)'
-    : isManual
-      ? 'url(#tfArrowManual)'
-      : 'url(#tfArrowDefault)';
+  const strokeColor = isCustomStepFlow
+    ? branchColor
+    : isHighlighted
+      ? isUtilization
+        ? data?.categoryColor || 'var(--primary, #22c55e)'
+        : '#22c55e'
+      : isManual
+        ? '#3b82f6'
+        : data?.categoryColor || '#38bdf8';
+
+  const markerEnd = isCustomStepFlow
+    ? branchType === 'yes'
+      ? 'url(#tfArrowYes)'
+      : branchType === 'no'
+        ? 'url(#tfArrowNo)'
+        : branchType === 'rework'
+          ? 'url(#tfArrowRework)'
+          : isHighlighted
+            ? 'url(#tfArrowActive)'
+            : 'url(#tfArrowDefault)'
+    : isHighlighted
+      ? 'url(#tfArrowActive)'
+      : isManual
+        ? 'url(#tfArrowManual)'
+        : 'url(#tfArrowDefault)';
 
   const maxLen = isManual ? 34 : 26;
   const truncatedLabel =
@@ -76,6 +100,12 @@ export function AnimatedFlowEdge({
       data?.targetProcessId &&
       data?.onRequestDeleteAutoLink,
   );
+  const canDeleteStepFlow = Boolean(isCustomStepFlow && data?.stepFlowLinkId && data?.onDeleteStepFlowLink);
+  const canSuppressAutoStep = Boolean(
+    isAutoStepFlow && data?.autoStepEdgeKey && data?.onSuppressAutoStepEdge && isHighlighted,
+  );
+
+  const isDashedAnimated = isManual || (isCustomStepFlow && branchType === 'rework');
 
   return (
     <>
@@ -84,15 +114,41 @@ export function AnimatedFlowEdge({
         path={edgePath}
         markerEnd={markerEnd}
         interactionWidth={18}
-        className={isManual ? 'tf-edge-dashed-moving' : undefined}
+        className={isDashedAnimated ? 'tf-edge-dashed-moving' : undefined}
         style={{
           stroke: strokeColor,
-          strokeWidth: isHighlighted ? (isFlowchart ? 3.4 : 3.1) : isFlowchart ? 2.4 : isManual ? 2.1 : 1.7,
-          strokeDasharray: isManual ? '7 5' : undefined,
-          opacity: isDimmed ? 0.14 : isHighlighted ? 1 : isManual ? 0.92 : isFlowchart ? 0.85 : 0.72,
+          strokeWidth: isHighlighted
+            ? isFlowchart
+              ? 3.4
+              : 3.1
+            : isCustomStepFlow
+              ? 2.6
+              : isFlowchart
+                ? 2.4
+                : isManual
+                  ? 2.1
+                  : 1.7,
+          strokeDasharray: isDashedAnimated ? '7 5' : undefined,
+          opacity: isDimmed
+            ? 0.14
+            : isHighlighted
+              ? 1
+              : isCustomStepFlow
+                ? 0.95
+                : isManual
+                  ? 0.92
+                  : isFlowchart
+                    ? 0.85
+                    : 0.72,
           filter:
             isHighlighted && !isDimmed
-              ? `drop-shadow(0 0 5px ${isUtilization ? 'rgba(56, 189, 248, 0.65)' : 'rgba(34, 197, 94, 0.75)'})`
+              ? `drop-shadow(0 0 5px ${
+                  isCustomStepFlow
+                    ? `color-mix(in srgb, ${branchColor} 75%, transparent)`
+                    : isUtilization
+                      ? 'rgba(56, 189, 248, 0.65)'
+                      : 'rgba(34, 197, 94, 0.75)'
+                })`
               : undefined,
           transition: 'stroke 0.15s ease, opacity 0.15s ease, stroke-width 0.15s ease',
         }}
@@ -105,10 +161,10 @@ export function AnimatedFlowEdge({
         Array.from({ length: PARTICLE_COUNT }).map((_, index) => (
           <circle
             key={`${id}-p-${index}`}
-            r={isFlowchart ? 4 : 3.4}
-            fill={isUtilization ? data?.categoryColor || '#4ade80' : '#86efac'}
-            stroke={isUtilization ? 'none' : '#22c55e'}
-            strokeWidth={1.2}
+            r={isFlowchart ? 3.8 : 3.4}
+            fill={isCustomStepFlow ? branchColor : isUtilization ? data?.categoryColor || '#4ade80' : '#86efac'}
+            stroke={isUtilization ? 'none' : isCustomStepFlow ? '#0f131b' : '#22c55e'}
+            strokeWidth={1.1}
             style={{ pointerEvents: 'none' }}
           >
             <animateMotion
@@ -121,6 +177,7 @@ export function AnimatedFlowEdge({
           </circle>
         ))}
 
+      {/* Standard Process Flow / Cross-Stage Handoff pill */}
       {truncatedLabel && !isDimmed && !isFlowchart && (
         <EdgeLabelRenderer>
           <div
@@ -190,6 +247,100 @@ export function AnimatedFlowEdge({
           </div>
         </EdgeLabelRenderer>
       )}
+
+      {/* Custom Step-to-Step Flow / Decision Branch Pill */}
+      {isCustomStepFlow && !isDimmed && (truncatedLabel || isHighlighted) && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan tf-edge-pill tf-gf-branch-pill"
+            onMouseEnter={() => data?.onHoverEdge?.(id)}
+            onMouseLeave={() => data?.onHoverEdge?.(null)}
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              pointerEvents: 'all',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              fontSize: '11px',
+              fontWeight: 700,
+              padding: '2px 7px',
+              borderRadius: '999px',
+              background: `color-mix(in srgb, ${branchColor} 18%, var(--card, #161b24))`,
+              border: `1px solid color-mix(in srgb, ${branchColor} 72%, var(--border, #2c3547))`,
+              color: '#f8fafc',
+              whiteSpace: 'nowrap',
+              boxShadow: isHighlighted
+                ? `0 0 12px color-mix(in srgb, ${branchColor} 45%, transparent), 0 2px 8px rgba(0, 0, 0, 0.35)`
+                : '0 2px 8px rgba(0, 0, 0, 0.3)',
+            }}
+          >
+            <button
+              type="button"
+              className="tf-gf-branch-cycle-btn"
+              title="Click to cycle branch type (Yes / No / Rework / Flow)"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (data?.stepFlowLinkId) {
+                  data.onCycleStepFlowBranch?.(data.stepFlowLinkId);
+                }
+              }}
+            >
+              {truncatedLabel || 'Flow'}
+            </button>
+            {canDeleteStepFlow && (
+              <button
+                type="button"
+                className="tf-edge-del-btn tf-edge-del-branch"
+                title="Remove flow arrow"
+                aria-label={`Remove flow arrow ${truncatedLabel || ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  data?.onDeleteStepFlowLink?.(data.stepFlowLinkId!);
+                }}
+              >
+                <X size={10} />
+              </button>
+            )}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+
+      {/* Hover delete button for auto-generated intra-stage sequential arrows */}
+      {canSuppressAutoStep && !isDimmed && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan"
+            onMouseEnter={() => data?.onHoverEdge?.(id)}
+            onMouseLeave={() => data?.onHoverEdge?.(null)}
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              pointerEvents: 'all',
+            }}
+          >
+            <button
+              type="button"
+              className="tf-edge-del-btn tf-edge-del-auto"
+              style={{
+                width: 18,
+                height: 18,
+                background: 'var(--card, #161b24)',
+                border: '1px solid var(--border, #2c3547)',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)',
+              }}
+              title="Remove sequential arrow (to rewire custom decision flow)"
+              aria-label="Remove sequential step arrow"
+              onClick={(e) => {
+                e.stopPropagation();
+                data?.onSuppressAutoStepEdge?.(data.autoStepEdgeKey!);
+              }}
+            >
+              <X size={10} />
+            </button>
+          </div>
+        </EdgeLabelRenderer>
+      )}
     </>
   );
 }
@@ -235,6 +386,39 @@ export function FlowSvgDefs() {
           orient="auto-start-reverse"
         >
           <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#3b82f6" opacity="0.95" />
+        </marker>
+        <marker
+          id="tfArrowYes"
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#22c55e" />
+        </marker>
+        <marker
+          id="tfArrowNo"
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#f87171" />
+        </marker>
+        <marker
+          id="tfArrowRework"
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto-start-reverse"
+        >
+          <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#f59e0b" />
         </marker>
       </defs>
     </svg>

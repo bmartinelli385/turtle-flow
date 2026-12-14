@@ -9,7 +9,11 @@ import {
   type AutoLinkDeleteDraft,
   type CatalogItem,
   type FlowchartOrientation,
+  type GranularBranchType,
+  type GranularLayoutState,
+  type GranularStageBoxLayout,
   type GranularStageNodeData,
+  type GranularStepFlowLink,
   type GranularStepNodeData,
   type GranularStepShape,
   type ProcessLink,
@@ -40,8 +44,14 @@ export interface GranularFlowchartCallbacks {
   onSelectStage: (processId: string) => void;
   onOpenTurtle: (processId: string) => void;
   onDeleteProcess?: (processId: string) => void;
+  onResizeStage?: (processId: string, box: GranularStageBoxLayout) => void;
+  onTidyStage?: (processId: string) => void;
+  onChangeShape?: (processId: string, stepIndex: number, shape?: GranularStepShape) => void;
   onDeleteManualLink?: (manualLinkId: string) => void;
   onRequestDeleteAutoLink?: (draft: AutoLinkDeleteDraft) => void;
+  onDeleteStepFlowLink?: (linkId: string) => void;
+  onCycleStepFlowBranch?: (linkId: string) => void;
+  onSuppressAutoStepEdge?: (edgeKey: string) => void;
   onHoverEdge?: (edgeId: string | null) => void;
 }
 
@@ -54,26 +64,42 @@ export interface GranularFlowchartResult {
 export const GRANULAR_LAYOUT = {
   startX: 48,
   startY: 48,
-  stepWidth: 276,
-  stepMinHeight: 112,
-  minStageHeaderWidth: 276,
-  stageHeaderHeight: 54,
-  stageHeaderHeightLR: 76,
+  stepWidth: 268,
+  stepMinHeight: 108,
+  stageHeaderHeightLR: 74,
   stageHeaderHeightTB: 54,
-  stageHeaderGap: 18,
-  stepGapX: 48,
-  stepGapY: 42,
-  lrStageGapX: 136,
-  lrStageGapY: 88,
-  tbStageGapX: 112,
-  tbStageGapY: 112,
+  stagePadX: 26,
+  stagePadTop: 22,
+  stagePadBottom: 28,
+  minStageWidth: 320,
+  minStageHeight: 212,
+  stepGapX: 52,
+  stepGapY: 44,
+  lrStageGapX: 112,
+  lrStageGapY: 72,
+  tbStageGapX: 96,
+  tbStageGapY: 96,
 } as const;
 
+export const GRANULAR_BRANCH_META: Record<
+  GranularBranchType,
+  { label: string; color: string; next: GranularBranchType }
+> = {
+  yes: { label: 'Yes', color: '#22c55e', next: 'no' },
+  no: { label: 'No', color: '#f87171', next: 'rework' },
+  rework: { label: 'Rework', color: '#f59e0b', next: 'default' },
+  default: { label: 'Next', color: '#38bdf8', next: 'yes' },
+};
+
 const DECISION_KEYWORD_REGEX =
-  /\b(gate|check|checks|checking|verify|verifying|verification|re-verification|inspect|inspecting|inspection|validate|validating|validation|sampling|audit|auditing|pass|hold|qc|iqc|test|testing|rose|fai|mrb|flag|flagging|quarantine|ncr)\b|\?/i;
+  /\b(gate|check|checks|checking|verify|verifying|verification|re-verification|inspect|inspecting|inspection|validate|validating|validation|sampling|audit|auditing|pass|hold|qc|iqc|test|testing|rose|fai|mrb|flag|flagging|quarantine|ncr|decision|approve|approval)\b|\?/i;
 
 export function granularStepKey(processId: string, stepIndex: number): string {
   return `${processId}::${stepIndex}`;
+}
+
+export function autoStepEdgeKey(processId: string, fromIndex: number, toIndex: number): string {
+  return `${processId}::${fromIndex}->${toIndex}`;
 }
 
 export function parseGranularStepKey(
@@ -115,6 +141,19 @@ export function extractProcessIdFromGranularNodeId(nodeId: string): string | nul
   return null;
 }
 
+export function extractStepTargetFromGranularNodeId(
+  nodeId: string,
+): { processId: string; stepIndex: number } | null {
+  if (!nodeId.startsWith('gf-step::')) return null;
+  const rest = nodeId.slice('gf-step::'.length);
+  const sep = rest.lastIndexOf('::');
+  if (sep <= 0) return null;
+  const processId = rest.slice(0, sep);
+  const stepIndex = Number.parseInt(rest.slice(sep + 2), 10);
+  if (Number.isNaN(stepIndex)) return null;
+  return { processId, stepIndex };
+}
+
 export function getDomainAccentColor(systemType: string): string {
   const normalized = systemType.trim().toLowerCase();
   if (normalized.includes('manufacturing')) return '#38bdf8';
@@ -143,12 +182,18 @@ export function classifyStepShape(
   return 'process';
 }
 
-function estimateStepHeight(text: string, shape: GranularStepShape): number {
+export function estimateStepHeight(text: string, shape: GranularStepShape): number {
   const charCount = Math.max(1, text.trim().length);
-  const charsPerLine = shape === 'decision' ? 28 : 32;
+  const charsPerLine = shape === 'decision' ? 27 : 31;
   const lines = Math.max(2, Math.ceil(charCount / charsPerLine));
   const chromeHeight = shape === 'decision' ? 66 : 58;
   return Math.max(GRANULAR_LAYOUT.stepMinHeight, chromeHeight + lines * 18);
+}
+
+export function getStageHeaderHeight(orientation: FlowchartOrientation): number {
+  return orientation === 'LR'
+    ? GRANULAR_LAYOUT.stageHeaderHeightLR
+    : GRANULAR_LAYOUT.stageHeaderHeightTB;
 }
 
 interface StageGraphTopology {
@@ -272,11 +317,51 @@ interface StageMetrics {
   accentColor: string;
   stepCount: number;
   stepShapes: GranularStepShape[];
+  stepShapeOverrides: (GranularStepShape | undefined)[];
   stepHeights: number[];
-  headerWidth: number;
+  stepRelPositions: { x: number; y: number }[];
+  hasCustomStepPositions: boolean;
   headerHeight: number;
-  laneWidth: number;
-  laneHeight: number;
+  minBoxWidth: number;
+  minBoxHeight: number;
+  boxWidth: number;
+  boxHeight: number;
+}
+
+/** Pick smart source/target handles when a custom step link didn't explicitly specify handles */
+function inferHandlesForStepLink(
+  sourceAbs: { x: number; y: number; h: number },
+  targetAbs: { x: number; y: number; h: number },
+  orientation: FlowchartOrientation,
+): { sourceHandle: string; targetHandle: string } {
+  const dx = targetAbs.x - sourceAbs.x;
+  const dy = targetAbs.y - sourceAbs.y;
+
+  // Map geometric direction onto the orientation-dependent handle IDs:
+  // LR: Top=step-in, Bottom=step-out, Left=handoff-in, Right=handoff-out
+  // TB: Left=step-in, Right=step-out, Top=handoff-in, Bottom=handoff-out
+  const handleAt = (side: 'top' | 'bottom' | 'left' | 'right'): string => {
+    if (orientation === 'LR') {
+      if (side === 'top') return GRANULAR_STEP_IN_HANDLE;
+      if (side === 'bottom') return GRANULAR_STEP_OUT_HANDLE;
+      if (side === 'left') return GRANULAR_HANDOFF_IN_HANDLE;
+      return GRANULAR_HANDOFF_OUT_HANDLE;
+    }
+    if (side === 'left') return GRANULAR_STEP_IN_HANDLE;
+    if (side === 'right') return GRANULAR_STEP_OUT_HANDLE;
+    if (side === 'top') return GRANULAR_HANDOFF_IN_HANDLE;
+    return GRANULAR_HANDOFF_OUT_HANDLE;
+  };
+
+  if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+    return dx >= 0
+      ? { sourceHandle: handleAt('right'), targetHandle: handleAt('left') }
+      : { sourceHandle: handleAt('left'), targetHandle: handleAt('right') };
+  }
+
+  return dy >= 0
+    ? { sourceHandle: handleAt('bottom'), targetHandle: handleAt('top') }
+    : { sourceHandle: handleAt('right'), targetHandle: handleAt('right') };
 }
 
 export function buildGranularFlowchart(
@@ -291,6 +376,13 @@ export function buildGranularFlowchart(
   if (visibleProcesses.length === 0) {
     return { nodes: [], edges: [], stageOrder: [] };
   }
+
+  const savedLayout = system.granularLayout;
+  const savedStagePositions = savedLayout?.stagePositions ?? {};
+  const savedStepPositions = savedLayout?.stepPositions ?? {};
+  const savedStepShapes = savedLayout?.stepShapes ?? {};
+  const customStepLinks = savedLayout?.customStepLinks ?? [];
+  const suppressedSet = new Set(savedLayout?.suppressedStepEdges ?? []);
 
   const visibleIdSet = new Set(visibleProcesses.map((p) => p.id));
   const { links } = analyzeSystem(system);
@@ -332,15 +424,13 @@ export function buildGranularFlowchart(
     exitStageIds.add(stageOrder[stageOrder.length - 1].id);
   }
 
-  // 2D Swimlane metrics:
-  // - LR: stages flow Left -> Right (columns); steps inside each stage flow Top -> Bottom
-  // - TB: stages flow Top -> Bottom (rows); steps inside each stage flow Left -> Right
-  const headerHeight =
-    orientation === 'LR'
-      ? GRANULAR_LAYOUT.stageHeaderHeightLR
-      : GRANULAR_LAYOUT.stageHeaderHeightTB;
+  const headerHeight = getStageHeaderHeight(orientation);
+  const minStepY = headerHeight + 16;
+  const minStepX = 16;
 
+  // Compute each stage's step shapes, relative step positions, and encompassing container dimensions
   const metricsById = new Map<string, StageMetrics>();
+
   for (const process of stageOrder) {
     const accentColor = getDomainAccentColor(process.systemType);
     const isEntryStage = entryStageIds.has(process.id);
@@ -349,72 +439,124 @@ export function buildGranularFlowchart(
     const count = activities.length;
 
     const stepShapes: GranularStepShape[] = [];
+    const stepShapeOverrides: (GranularStepShape | undefined)[] = [];
     const stepHeights: number[] = [];
+    const stepRelPositions: { x: number; y: number }[] = [];
+    let hasCustomStepPositions = false;
 
     if (count === 0) {
       stepShapes.push('process');
+      stepShapeOverrides.push(undefined);
       stepHeights.push(GRANULAR_LAYOUT.stepMinHeight);
+      stepRelPositions.push({
+        x: GRANULAR_LAYOUT.stagePadX,
+        y: headerHeight + GRANULAR_LAYOUT.stagePadTop,
+      });
     } else {
+      let defaultCursorY = headerHeight + GRANULAR_LAYOUT.stagePadTop;
+
       for (let i = 0; i < count; i += 1) {
+        const key = granularStepKey(process.id, i);
+        const override = savedStepShapes[key];
         const isFirstInStage = i === 0;
         const isLastInStage = i === count - 1;
         const isFirstOverall = isEntryStage && isFirstInStage;
         const isLastOverall = isExitStage && isLastInStage;
-        const shape = classifyStepShape(
+        const autoShape = classifyStepShape(
           activities[i],
           isFirstOverall,
           isLastOverall,
           isFirstInStage,
           isLastInStage,
         );
+        const shape = override ?? autoShape;
+        const stepHeight = estimateStepHeight(activities[i], shape);
+
         stepShapes.push(shape);
-        stepHeights.push(estimateStepHeight(activities[i], shape));
+        stepShapeOverrides.push(override);
+        stepHeights.push(stepHeight);
+
+        const defaultPos =
+          orientation === 'LR'
+            ? {
+                x: GRANULAR_LAYOUT.stagePadX,
+                y: defaultCursorY,
+              }
+            : {
+                x:
+                  GRANULAR_LAYOUT.stagePadX +
+                  i * (GRANULAR_LAYOUT.stepWidth + GRANULAR_LAYOUT.stepGapX),
+                y: headerHeight + GRANULAR_LAYOUT.stagePadTop,
+              };
+
+        if (orientation === 'LR') {
+          defaultCursorY += stepHeight + GRANULAR_LAYOUT.stepGapY;
+        }
+
+        const savedPos = savedStepPositions[key];
+        if (savedPos && Number.isFinite(savedPos.x) && Number.isFinite(savedPos.y)) {
+          hasCustomStepPositions = true;
+          stepRelPositions.push({
+            x: Math.max(minStepX, Math.round(savedPos.x)),
+            y: Math.max(minStepY, Math.round(savedPos.y)),
+          });
+        } else {
+          stepRelPositions.push(defaultPos);
+        }
       }
     }
 
-    const slotCount = Math.max(1, count);
-    if (orientation === 'LR') {
-      // Vertical stage column: header at top, steps stacked vertically underneath
-      const laneWidth = Math.max(GRANULAR_LAYOUT.minStageHeaderWidth, GRANULAR_LAYOUT.stepWidth);
-      const stepsColHeight =
-        stepHeights.reduce((sum, h) => sum + h, 0) +
-        Math.max(0, stepHeights.length - 1) * GRANULAR_LAYOUT.stepGapY;
-      const laneHeight = headerHeight + GRANULAR_LAYOUT.stageHeaderGap + stepsColHeight;
+    let maxStepRight = GRANULAR_LAYOUT.stagePadX + GRANULAR_LAYOUT.stepWidth;
+    let maxStepBottom = headerHeight + GRANULAR_LAYOUT.stagePadTop + GRANULAR_LAYOUT.stepMinHeight;
 
-      metricsById.set(process.id, {
-        process,
-        accentColor,
-        stepCount: count,
-        stepShapes,
-        stepHeights,
-        headerWidth: laneWidth,
-        headerHeight,
-        laneWidth,
-        laneHeight,
-      });
-    } else {
-      // Horizontal stage row: header bar at top, steps laid out Left -> Right underneath
-      const stepsRowWidth =
-        slotCount * GRANULAR_LAYOUT.stepWidth + (slotCount - 1) * GRANULAR_LAYOUT.stepGapX;
-      const laneWidth = Math.max(GRANULAR_LAYOUT.minStageHeaderWidth, stepsRowWidth);
-      const maxStepHeight = Math.max(...stepHeights, GRANULAR_LAYOUT.stepMinHeight);
-      const laneHeight = headerHeight + GRANULAR_LAYOUT.stageHeaderGap + maxStepHeight;
-
-      metricsById.set(process.id, {
-        process,
-        accentColor,
-        stepCount: count,
-        stepShapes,
-        stepHeights,
-        headerWidth: laneWidth,
-        headerHeight,
-        laneWidth,
-        laneHeight,
-      });
+    for (let i = 0; i < stepRelPositions.length; i += 1) {
+      const pos = stepRelPositions[i];
+      const h = stepHeights[i] ?? GRANULAR_LAYOUT.stepMinHeight;
+      maxStepRight = Math.max(maxStepRight, pos.x + GRANULAR_LAYOUT.stepWidth);
+      maxStepBottom = Math.max(maxStepBottom, pos.y + h);
     }
+
+    const minBoxWidth = Math.max(
+      GRANULAR_LAYOUT.minStageWidth,
+      maxStepRight + GRANULAR_LAYOUT.stagePadX,
+    );
+    const minBoxHeight = Math.max(
+      GRANULAR_LAYOUT.minStageHeight,
+      maxStepBottom + GRANULAR_LAYOUT.stagePadBottom,
+    );
+
+    const savedStageBox = savedStagePositions[process.id];
+    const boxWidth = Math.max(
+      minBoxWidth,
+      savedStageBox?.width && Number.isFinite(savedStageBox.width)
+        ? Math.round(savedStageBox.width)
+        : 0,
+    );
+    const boxHeight = Math.max(
+      minBoxHeight,
+      savedStageBox?.height && Number.isFinite(savedStageBox.height)
+        ? Math.round(savedStageBox.height)
+        : 0,
+    );
+
+    metricsById.set(process.id, {
+      process,
+      accentColor,
+      stepCount: count,
+      stepShapes,
+      stepShapeOverrides,
+      stepHeights,
+      stepRelPositions,
+      hasCustomStepPositions,
+      headerHeight,
+      minBoxWidth,
+      minBoxHeight,
+      boxWidth,
+      boxHeight,
+    });
   }
 
-  // Group stages into sorted topological layers
+  // Group stages into sorted topological layers for default zero-overlap container placement
   const stagesByLayer = new Map<number, ProcessStep[]>();
   for (const proc of stageOrder) {
     const layer = layerByStage.get(proc.id) ?? 0;
@@ -424,19 +566,23 @@ export function buildGranularFlowchart(
   }
   const sortedLayerIndices = Array.from(stagesByLayer.keys()).sort((a, b) => a - b);
 
-  // Assign zero-overlap 2D swimlane origins for LR (columns L->R) or TB (rows T->B)
   const stageOriginById = new Map<string, { x: number; y: number }>();
 
   if (orientation === 'LR') {
     let cursorX = GRANULAR_LAYOUT.startX;
     for (const layerIdx of sortedLayerIndices) {
       const procs = stagesByLayer.get(layerIdx) ?? [];
-      const layerWidth = Math.max(...procs.map((p) => metricsById.get(p.id)!.laneWidth));
+      const layerWidth = Math.max(...procs.map((p) => metricsById.get(p.id)!.boxWidth));
       let cursorY = GRANULAR_LAYOUT.startY;
       for (const proc of procs) {
         const m = metricsById.get(proc.id)!;
-        stageOriginById.set(proc.id, { x: cursorX, y: cursorY });
-        cursorY += m.laneHeight + GRANULAR_LAYOUT.lrStageGapY;
+        const saved = savedStagePositions[proc.id];
+        if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+          stageOriginById.set(proc.id, { x: Math.round(saved.x), y: Math.round(saved.y) });
+        } else {
+          stageOriginById.set(proc.id, { x: cursorX, y: cursorY });
+        }
+        cursorY += m.boxHeight + GRANULAR_LAYOUT.lrStageGapY;
       }
       cursorX += layerWidth + GRANULAR_LAYOUT.lrStageGapX;
     }
@@ -444,38 +590,53 @@ export function buildGranularFlowchart(
     let cursorY = GRANULAR_LAYOUT.startY;
     for (const layerIdx of sortedLayerIndices) {
       const procs = stagesByLayer.get(layerIdx) ?? [];
-      const layerHeight = Math.max(...procs.map((p) => metricsById.get(p.id)!.laneHeight));
+      const layerHeight = Math.max(...procs.map((p) => metricsById.get(p.id)!.boxHeight));
       let cursorX = GRANULAR_LAYOUT.startX;
       for (const proc of procs) {
         const m = metricsById.get(proc.id)!;
-        stageOriginById.set(proc.id, { x: cursorX, y: cursorY });
-        cursorX += m.laneWidth + GRANULAR_LAYOUT.tbStageGapX;
+        const saved = savedStagePositions[proc.id];
+        if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+          stageOriginById.set(proc.id, { x: Math.round(saved.x), y: Math.round(saved.y) });
+        } else {
+          stageOriginById.set(proc.id, { x: cursorX, y: cursorY });
+        }
+        cursorX += m.boxWidth + GRANULAR_LAYOUT.tbStageGapX;
       }
       cursorY += layerHeight + GRANULAR_LAYOUT.tbStageGapY;
     }
   }
 
-  // Emit stage header nodes, step nodes, and intra-stage step edges
+  // Index custom step links so we don't duplicate an auto-edge when a custom link covers the exact same pair
+  const customPairSet = new Set(
+    customStepLinks.map(
+      (link) =>
+        `${link.sourceProcessId}::${link.sourceStepIndex}->${link.targetProcessId}::${link.targetStepIndex}`,
+    ),
+  );
+
+  // Emit parent Stage Container nodes BEFORE their child Step nodes (React Flow requirement)
   const nodes: GranularFlowchartNode[] = [];
   const edges: GranularFlowchartEdge[] = [];
   const firstStepNodeIdByProcess = new Map<string, string>();
   const lastStepNodeIdByProcess = new Map<string, string>();
+  const stepAbsBoundsByKey = new Map<string, { x: number; y: number; h: number }>();
 
   for (const process of stageOrder) {
     const metrics = metricsById.get(process.id)!;
     const origin = stageOriginById.get(process.id)!;
     const isStageSelected = effectiveSelectedProcessId === process.id;
+    const stageNodeId = granularStageNodeId(process.id);
 
-    // 1. Stage Header Node
+    // 1. Parent Encompassing Process Container Block
     nodes.push({
-      id: granularStageNodeId(process.id),
+      id: stageNodeId,
       type: GRANULAR_STAGE_NODE_TYPE,
       position: { x: origin.x, y: origin.y },
-      measured: {
-        width: metrics.headerWidth,
-        height: metrics.headerHeight,
+      zIndex: 1,
+      style: {
+        width: metrics.boxWidth,
+        height: metrics.boxHeight,
       },
-      style: { width: metrics.headerWidth },
       selected: isStageSelected && !selectedStepKey,
       data: {
         processId: process.id,
@@ -487,27 +648,35 @@ export function buildGranularFlowchart(
         isSelected: isStageSelected,
         colorAccent: metrics.accentColor,
         orientation,
-        laneWidth: metrics.laneWidth,
-        laneHeight: metrics.laneHeight,
+        laneWidth: metrics.boxWidth,
+        laneHeight: metrics.boxHeight,
+        headerHeight: metrics.headerHeight,
+        minBoxWidth: metrics.minBoxWidth,
+        minBoxHeight: metrics.minBoxHeight,
+        hasCustomStepPositions: metrics.hasCustomStepPositions,
         onAddStep: callbacks.onAddStep,
         onOpenTurtle: callbacks.onOpenTurtle,
         onDeleteProcess: callbacks.onDeleteProcess,
         onSelectStage: callbacks.onSelectStage,
+        onResizeStage: callbacks.onResizeStage,
+        onTidyStage: callbacks.onTidyStage,
       },
     });
 
-    // 2. Step Nodes (or empty-stage placeholder node)
+    // 2. Child Step Nodes (or empty-stage placeholder node) inside the Process Container Block
     if (process.activities.length === 0) {
       const emptyId = granularEmptyStepNodeId(process.id);
-      const stepOffsetX = Math.round((metrics.laneWidth - GRANULAR_LAYOUT.stepWidth) / 2);
-      const stepY = origin.y + metrics.headerHeight + GRANULAR_LAYOUT.stageHeaderGap;
+      const relPos = metrics.stepRelPositions[0];
       firstStepNodeIdByProcess.set(process.id, emptyId);
       lastStepNodeIdByProcess.set(process.id, emptyId);
 
       nodes.push({
         id: emptyId,
         type: GRANULAR_STEP_NODE_TYPE,
-        position: { x: origin.x + stepOffsetX, y: stepY },
+        parentId: stageNodeId,
+        draggable: false,
+        zIndex: 5,
+        position: { x: relPos.x, y: relPos.y },
         measured: {
           width: GRANULAR_LAYOUT.stepWidth,
           height: GRANULAR_LAYOUT.stepMinHeight,
@@ -544,39 +713,27 @@ export function buildGranularFlowchart(
     firstStepNodeIdByProcess.set(process.id, granularStepNodeId(process.id, 0));
     lastStepNodeIdByProcess.set(process.id, granularStepNodeId(process.id, totalSteps - 1));
 
-    const lrStepOffsetX = Math.round((metrics.laneWidth - GRANULAR_LAYOUT.stepWidth) / 2);
-    const tbStepsTotalWidth =
-      totalSteps * GRANULAR_LAYOUT.stepWidth + (totalSteps - 1) * GRANULAR_LAYOUT.stepGapX;
-    const tbStartOffsetX = Math.max(0, Math.round((metrics.laneWidth - tbStepsTotalWidth) / 2));
-
-    let lrCursorY = origin.y + metrics.headerHeight + GRANULAR_LAYOUT.stageHeaderGap;
-
     for (let i = 0; i < totalSteps; i += 1) {
       const stepId = granularStepNodeId(process.id, i);
       const stepKey = granularStepKey(process.id, i);
       const shape = metrics.stepShapes[i];
+      const shapeOverride = metrics.stepShapeOverrides[i];
       const stepHeight = metrics.stepHeights[i];
+      const relPos = metrics.stepRelPositions[i];
       const isStepSelected = selectedStepKey === stepKey;
 
-      const position =
-        orientation === 'LR'
-          ? {
-              x: origin.x + lrStepOffsetX,
-              y: lrCursorY,
-            }
-          : {
-              x: origin.x + tbStartOffsetX + i * (GRANULAR_LAYOUT.stepWidth + GRANULAR_LAYOUT.stepGapX),
-              y: origin.y + metrics.headerHeight + GRANULAR_LAYOUT.stageHeaderGap,
-            };
-
-      if (orientation === 'LR') {
-        lrCursorY += stepHeight + GRANULAR_LAYOUT.stepGapY;
-      }
+      stepAbsBoundsByKey.set(stepKey, {
+        x: origin.x + relPos.x,
+        y: origin.y + relPos.y,
+        h: stepHeight,
+      });
 
       nodes.push({
         id: stepId,
         type: GRANULAR_STEP_NODE_TYPE,
-        position,
+        parentId: stageNodeId,
+        zIndex: 5,
+        position: relPos,
         measured: {
           width: GRANULAR_LAYOUT.stepWidth,
           height: stepHeight,
@@ -595,6 +752,7 @@ export function buildGranularFlowchart(
           totalStepsInStage: totalSteps,
           text: process.activities[i],
           shape,
+          shapeOverride,
           isSelected: isStepSelected,
           isStageSelected,
           onEditText: callbacks.onEditText,
@@ -603,46 +761,130 @@ export function buildGranularFlowchart(
           onDeleteStep: callbacks.onDeleteStep,
           onSelectStep: callbacks.onSelectStep,
           onOpenTurtle: callbacks.onOpenTurtle,
+          onChangeShape: callbacks.onChangeShape,
         },
       });
 
-      // 3. Intra-stage sequential edge:
-      //    LR -> Bottom ('step-out') to Top ('step-in')
-      //    TB -> Right ('step-out') to Left ('step-in')
+      // 3. Auto intra-stage sequential edge (unless suppressed or replaced by a custom flow link)
       if (i < totalSteps - 1) {
-        const edgeId = `gf-step-edge::${process.id}::${i}->${i + 1}`;
-        const nextStepKey = granularStepKey(process.id, i + 1);
-        const isEdgeHighlighted = hoveredEdgeId
-          ? hoveredEdgeId === edgeId
-          : isStageSelected || selectedStepKey === stepKey || selectedStepKey === nextStepKey;
+        const pairKey = `${process.id}::${i}->${process.id}::${i + 1}`;
+        const autoKey = autoStepEdgeKey(process.id, i, i + 1);
+        if (!suppressedSet.has(autoKey) && !customPairSet.has(pairKey)) {
+          const edgeId = `gf-step-edge::${process.id}::${i}->${i + 1}`;
+          const nextStepKey = granularStepKey(process.id, i + 1);
+          const isEdgeHighlighted = hoveredEdgeId
+            ? hoveredEdgeId === edgeId
+            : isStageSelected || selectedStepKey === stepKey || selectedStepKey === nextStepKey;
 
-        edges.push({
-          id: edgeId,
-          type: 'animatedFlow',
-          source: stepId,
-          target: granularStepNodeId(process.id, i + 1),
-          sourceHandle: GRANULAR_STEP_OUT_HANDLE,
-          targetHandle: GRANULAR_STEP_IN_HANDLE,
-          zIndex: 0,
-          data: {
-            label: '',
-            items: [],
-            categoryColor: metrics.accentColor,
-            isHighlighted: isEdgeHighlighted,
-            isDimmed: false,
-            edgeKind: 'io_flow',
-            isFlowchartEdge: true,
-            flowchartTooltip: `${process.code}.${i + 1} → ${process.code}.${i + 2}`,
-            onHoverEdge: callbacks.onHoverEdge,
-          },
-        });
+          const nextRelPos = metrics.stepRelPositions[i + 1];
+          const smartHandles =
+            metrics.hasCustomStepPositions && nextRelPos
+              ? inferHandlesForStepLink(
+                  { x: origin.x + relPos.x, y: origin.y + relPos.y, h: stepHeight },
+                  {
+                    x: origin.x + nextRelPos.x,
+                    y: origin.y + nextRelPos.y,
+                    h: metrics.stepHeights[i + 1] ?? GRANULAR_LAYOUT.stepMinHeight,
+                  },
+                  orientation,
+                )
+              : {
+                  sourceHandle: GRANULAR_STEP_OUT_HANDLE,
+                  targetHandle: GRANULAR_STEP_IN_HANDLE,
+                };
+
+          edges.push({
+            id: edgeId,
+            type: 'animatedFlow',
+            source: stepId,
+            target: granularStepNodeId(process.id, i + 1),
+            sourceHandle: smartHandles.sourceHandle,
+            targetHandle: smartHandles.targetHandle,
+            zIndex: 3,
+            data: {
+              label: '',
+              items: [],
+              categoryColor: metrics.accentColor,
+              isHighlighted: isEdgeHighlighted,
+              isDimmed: false,
+              edgeKind: 'io_flow',
+              isFlowchartEdge: true,
+              autoStepEdgeKey: autoKey,
+              flowchartTooltip: `${process.code}.${i + 1} → ${process.code}.${i + 2}`,
+              onSuppressAutoStepEdge: callbacks.onSuppressAutoStepEdge,
+              onHoverEdge: callbacks.onHoverEdge,
+            },
+          });
+        }
       }
     }
   }
 
-  // 4. Cross-stage handoff edges:
-  //    LR -> Right ('handoff-out') of source last step to Left ('handoff-in') of target first step
-  //    TB -> Bottom ('handoff-out') of source last step to Top ('handoff-in') of target first step
+  // 4. Custom step-to-step flow & decision branch edges (intra-stage or cross-stage)
+  const processMap = new Map(stageOrder.map((p) => [p.id, p]));
+  for (const link of customStepLinks) {
+    const srcProc = processMap.get(link.sourceProcessId);
+    const dstProc = processMap.get(link.targetProcessId);
+    if (!srcProc || !dstProc) continue;
+    if (
+      link.sourceStepIndex < 0 ||
+      link.sourceStepIndex >= srcProc.activities.length ||
+      link.targetStepIndex < 0 ||
+      link.targetStepIndex >= dstProc.activities.length
+    ) {
+      continue;
+    }
+
+    const srcKey = granularStepKey(link.sourceProcessId, link.sourceStepIndex);
+    const dstKey = granularStepKey(link.targetProcessId, link.targetStepIndex);
+    const srcBounds = stepAbsBoundsByKey.get(srcKey);
+    const dstBounds = stepAbsBoundsByKey.get(dstKey);
+    const inferred =
+      srcBounds && dstBounds
+        ? inferHandlesForStepLink(srcBounds, dstBounds, orientation)
+        : { sourceHandle: GRANULAR_STEP_OUT_HANDLE, targetHandle: GRANULAR_STEP_IN_HANDLE };
+
+    const branchType: GranularBranchType = link.branchType ?? 'default';
+    const branchMeta = GRANULAR_BRANCH_META[branchType];
+    const edgeId = `gf-custom-step-edge::${link.id}`;
+    const isHighlighted = hoveredEdgeId
+      ? hoveredEdgeId === edgeId
+      : selectedStepKey === srcKey || selectedStepKey === dstKey;
+
+    const displayLabel =
+      link.label !== undefined
+        ? link.label.trim()
+        : branchType === 'default'
+          ? ''
+          : branchMeta.label;
+
+    edges.push({
+      id: edgeId,
+      type: 'animatedFlow',
+      source: granularStepNodeId(link.sourceProcessId, link.sourceStepIndex),
+      target: granularStepNodeId(link.targetProcessId, link.targetStepIndex),
+      sourceHandle: link.sourceHandle || inferred.sourceHandle,
+      targetHandle: link.targetHandle || inferred.targetHandle,
+      zIndex: 3,
+      data: {
+        label: displayLabel,
+        items: [],
+        categoryColor: branchMeta.color,
+        isHighlighted,
+        isDimmed: false,
+        edgeKind: 'io_flow',
+        isFlowchartEdge: true,
+        stepFlowLinkId: link.id,
+        branchType,
+        flowchartTooltip: `${srcProc.code}.${link.sourceStepIndex + 1} → ${dstProc.code}.${link.targetStepIndex + 1}${displayLabel ? ` (${displayLabel})` : ''}`,
+        onDeleteStepFlowLink: callbacks.onDeleteStepFlowLink,
+        onCycleStepFlowBranch: callbacks.onCycleStepFlowBranch,
+        onHoverEdge: callbacks.onHoverEdge,
+      },
+    });
+  }
+
+  // 5. Cross-stage handoff edges (synced with Turtle Diagram I/O items & Manual Links)
   const autoGroups = new Map<
     string,
     {
@@ -693,7 +935,7 @@ export function buildGranularFlowchart(
       target: targetNodeId,
       sourceHandle: GRANULAR_HANDOFF_OUT_HANDLE,
       targetHandle: GRANULAR_HANDOFF_IN_HANDLE,
-      zIndex: 0,
+      zIndex: 3,
       data: {
         label,
         items: group.items,
@@ -735,7 +977,7 @@ export function buildGranularFlowchart(
       target: targetNodeId,
       sourceHandle: GRANULAR_HANDOFF_OUT_HANDLE,
       targetHandle: GRANULAR_HANDOFF_IN_HANDLE,
-      zIndex: 0,
+      zIndex: 3,
       data: {
         label,
         items: link.targetItem ? [link.item, link.targetItem] : [link.item],
@@ -755,4 +997,180 @@ export function buildGranularFlowchart(
   }
 
   return { nodes, edges, stageOrder };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pure GranularLayoutState remap helpers (keep Turtle & Flowchart in sync)   */
+/* -------------------------------------------------------------------------- */
+
+function remapRecordKeys<T>(
+  record: Record<string, T> | undefined,
+  processId: string,
+  remapIndex: (idx: number) => number | null,
+): Record<string, T> | undefined {
+  if (!record) return undefined;
+  const next: Record<string, T> = {};
+  for (const [key, value] of Object.entries(record)) {
+    const parsed = parseGranularStepKey(key);
+    if (!parsed || parsed.processId !== processId) {
+      next[key] = value;
+      continue;
+    }
+    const mapped = remapIndex(parsed.stepIndex);
+    if (mapped !== null && mapped >= 0) {
+      next[granularStepKey(processId, mapped)] = value;
+    }
+  }
+  return next;
+}
+
+function remapSuppressedEdges(
+  suppressed: string[] | undefined,
+  processId: string,
+  remapIndex: (idx: number) => number | null,
+): string[] | undefined {
+  if (!suppressed) return undefined;
+  const next: string[] = [];
+  for (const key of suppressed) {
+    const sep = key.indexOf('::');
+    if (sep <= 0 || key.slice(0, sep) !== processId) {
+      next.push(key);
+      continue;
+    }
+    const pair = key.slice(sep + 2).split('->');
+    if (pair.length !== 2) continue;
+    const from = Number.parseInt(pair[0], 10);
+    const to = Number.parseInt(pair[1], 10);
+    const nextFrom = remapIndex(from);
+    const nextTo = remapIndex(to);
+    if (nextFrom !== null && nextTo !== null && nextTo === nextFrom + 1) {
+      next.push(autoStepEdgeKey(processId, nextFrom, nextTo));
+    }
+  }
+  return next;
+}
+
+export function remapGranularLayoutOnInsert(
+  layout: GranularLayoutState | undefined,
+  processId: string,
+  insertIndex: number,
+): GranularLayoutState | undefined {
+  if (!layout) return undefined;
+  const shift = (idx: number) => (idx >= insertIndex ? idx + 1 : idx);
+  return {
+    ...layout,
+    stepPositions: remapRecordKeys(layout.stepPositions, processId, shift),
+    stepShapes: remapRecordKeys(layout.stepShapes, processId, shift),
+    suppressedStepEdges: remapSuppressedEdges(layout.suppressedStepEdges, processId, shift),
+    customStepLinks: layout.customStepLinks?.map((link) => ({
+      ...link,
+      sourceStepIndex:
+        link.sourceProcessId === processId ? shift(link.sourceStepIndex) : link.sourceStepIndex,
+      targetStepIndex:
+        link.targetProcessId === processId ? shift(link.targetStepIndex) : link.targetStepIndex,
+    })),
+  };
+}
+
+export function remapGranularLayoutOnDelete(
+  layout: GranularLayoutState | undefined,
+  processId: string,
+  deleteIndex: number,
+): GranularLayoutState | undefined {
+  if (!layout) return undefined;
+  const shift = (idx: number) => {
+    if (idx === deleteIndex) return null;
+    return idx > deleteIndex ? idx - 1 : idx;
+  };
+  return {
+    ...layout,
+    stepPositions: remapRecordKeys(layout.stepPositions, processId, shift),
+    stepShapes: remapRecordKeys(layout.stepShapes, processId, shift),
+    suppressedStepEdges: remapSuppressedEdges(layout.suppressedStepEdges, processId, shift),
+    customStepLinks: layout.customStepLinks
+      ?.map((link): GranularStepFlowLink | null => {
+        const nextSrc =
+          link.sourceProcessId === processId ? shift(link.sourceStepIndex) : link.sourceStepIndex;
+        const nextDst =
+          link.targetProcessId === processId ? shift(link.targetStepIndex) : link.targetStepIndex;
+        if (nextSrc === null || nextDst === null) return null;
+        return { ...link, sourceStepIndex: nextSrc, targetStepIndex: nextDst };
+      })
+      .filter((item): item is GranularStepFlowLink => item !== null),
+  };
+}
+
+export function remapGranularLayoutOnMove(
+  layout: GranularLayoutState | undefined,
+  processId: string,
+  fromIndex: number,
+  toIndex: number,
+): GranularLayoutState | undefined {
+  if (!layout) return undefined;
+  const swap = (idx: number) => {
+    if (idx === fromIndex) return toIndex;
+    if (idx === toIndex) return fromIndex;
+    return idx;
+  };
+  return {
+    ...layout,
+    stepPositions: remapRecordKeys(layout.stepPositions, processId, swap),
+    stepShapes: remapRecordKeys(layout.stepShapes, processId, swap),
+    suppressedStepEdges: remapSuppressedEdges(layout.suppressedStepEdges, processId, swap),
+    customStepLinks: layout.customStepLinks?.map((link) => ({
+      ...link,
+      sourceStepIndex:
+        link.sourceProcessId === processId ? swap(link.sourceStepIndex) : link.sourceStepIndex,
+      targetStepIndex:
+        link.targetProcessId === processId ? swap(link.targetStepIndex) : link.targetStepIndex,
+    })),
+  };
+}
+
+export function remapGranularLayoutOnTransfer(
+  layout: GranularLayoutState | undefined,
+  fromProcessId: string,
+  stepIndex: number,
+  toProcessId: string,
+  newTargetIndex: number,
+): GranularLayoutState | undefined {
+  if (!layout) return undefined;
+  const oldKey = granularStepKey(fromProcessId, stepIndex);
+  const transferredShape = layout.stepShapes?.[oldKey];
+  const afterRemove = remapGranularLayoutOnDelete(layout, fromProcessId, stepIndex);
+  if (!afterRemove) return undefined;
+
+  const nextShapes = transferredShape
+    ? {
+        ...(afterRemove.stepShapes ?? {}),
+        [granularStepKey(toProcessId, newTargetIndex)]: transferredShape,
+      }
+    : afterRemove.stepShapes;
+
+  return {
+    ...afterRemove,
+    stepShapes: nextShapes,
+  };
+}
+
+export function cleanupGranularLayoutOnDeleteProcess(
+  layout: GranularLayoutState | undefined,
+  processId: string,
+): GranularLayoutState | undefined {
+  if (!layout) return undefined;
+  const nextStagePositions = layout.stagePositions ? { ...layout.stagePositions } : undefined;
+  if (nextStagePositions) {
+    delete nextStagePositions[processId];
+  }
+  const dropAll = () => null;
+  return {
+    ...layout,
+    stagePositions: nextStagePositions,
+    stepPositions: remapRecordKeys(layout.stepPositions, processId, dropAll),
+    stepShapes: remapRecordKeys(layout.stepShapes, processId, dropAll),
+    suppressedStepEdges: remapSuppressedEdges(layout.suppressedStepEdges, processId, dropAll),
+    customStepLinks: layout.customStepLinks?.filter(
+      (link) => link.sourceProcessId !== processId && link.targetProcessId !== processId,
+    ),
+  };
 }

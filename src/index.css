@@ -1640,34 +1640,128 @@ textarea {
   padding: 24px;
 }
 
-/* Stage Header Bar */
-.tf-gf-stage {
+/* Granular Flowchart Parent-Child Stacking:
+   Stage Container Blocks (z-index: 1) < Flowchart Edges (z-index: 3) < Step Cards (z-index: 5) < Edge Labels (z-index: 10) */
+.tf-gf-wrap .react-flow__nodes {
+  z-index: auto !important;
+}
+
+.tf-gf-wrap .react-flow__edges {
+  z-index: 3 !important;
+}
+
+.tf-gf-wrap .react-flow__edgelabel-renderer {
+  z-index: 10 !important;
+}
+
+.tf-gf-hint-pill {
+  font-size: 11px;
+  color: var(--muted-foreground, #8b949e);
+  padding-left: 8px;
+  border-left: 1px solid var(--card-border, #222a38);
+  white-space: nowrap;
+}
+
+/* Encompassing Process Container Block (Parent Node) */
+.tf-gf-stage-box {
+  position: relative;
   width: 100%;
-  height: 54px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gf-accent, #38bdf8) 4.5%, rgba(15, 19, 27, 0.72));
+  border: 1.5px solid color-mix(in srgb, var(--gf-accent, #38bdf8) 38%, var(--border, #2c3547));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.tf-gf-stage-box:hover {
+  border-color: color-mix(in srgb, var(--gf-accent, #38bdf8) 65%, var(--border, #2c3547));
+  background: color-mix(in srgb, var(--gf-accent, #38bdf8) 6.5%, rgba(15, 19, 27, 0.78));
+}
+
+.tf-gf-stage-box-selected {
+  border-color: var(--primary, #22c55e);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--primary, #22c55e) 38%, transparent),
+    0 12px 34px rgba(0, 0, 0, 0.46);
+}
+
+.tf-gf-stage-header {
+  width: 100%;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 0 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--gf-accent, #38bdf8) 10%, var(--card, #161b24));
-  border: 1.5px solid color-mix(in srgb, var(--gf-accent, #38bdf8) 38%, var(--border, #2c3547));
+  border-radius: 12.5px 12.5px 0 0;
+  background: color-mix(in srgb, var(--gf-accent, #38bdf8) 12%, var(--card, #161b24));
+  border-bottom: 1px solid color-mix(in srgb, var(--gf-accent, #38bdf8) 32%, var(--card-border, #222a38));
   border-left: 4px solid var(--gf-accent, #38bdf8);
-  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.34);
-  cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  cursor: grab;
+  user-select: none;
 }
 
-.tf-gf-stage:hover {
-  border-color: color-mix(in srgb, var(--gf-accent, #38bdf8) 68%, var(--border, #2c3547));
-  background: color-mix(in srgb, var(--gf-accent, #38bdf8) 14%, var(--card, #161b24));
+.tf-gf-stage-header:active {
+  cursor: grabbing;
 }
 
-.tf-gf-stage-selected {
-  border-color: var(--primary, #22c55e);
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--primary, #22c55e) 42%, transparent),
-    0 6px 22px rgba(0, 0, 0, 0.42);
+.tf-gf-stage-header-compact {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.tf-gf-stage-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tf-gf-drag-grip {
+  color: var(--muted-foreground, #8b949e);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.tf-gf-stage-header:hover .tf-gf-drag-grip {
+  opacity: 1;
+  color: var(--foreground, #e6edf3);
+}
+
+.tf-gf-stage-body {
+  flex: 1;
+  min-height: 0;
+  border-radius: 0 0 12.5px 12.5px;
+  cursor: grab;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--gf-accent, #38bdf8) 14%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}
+
+.tf-gf-stage-body:active {
+  cursor: grabbing;
+}
+
+.tf-gf-resizer-line {
+  border-color: color-mix(in srgb, var(--primary, #22c55e) 70%, transparent) !important;
+  border-width: 1.5px !important;
+}
+
+.tf-gf-resizer-handle {
+  width: 9px !important;
+  height: 9px !important;
+  border-radius: 3px !important;
+  background: var(--primary, #22c55e) !important;
+  border: 1.5px solid #06120b !important;
 }
 
 .tf-gf-stage-left {
@@ -1743,20 +1837,39 @@ textarea {
   color: #4ade80;
 }
 
-/* Granular Step Node */
+/* Granular Step Node (Child inside Encompassing Process Block) */
 .tf-gf-step {
   position: relative;
   width: 100%;
-  min-height: 112px;
+  min-height: 108px;
   display: flex;
   flex-direction: column;
   background: var(--card, #161b24);
   border: 1.5px solid var(--border, #2c3547);
   border-top: 3px solid var(--gf-accent, #38bdf8);
   border-radius: 10px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.tf-gf-step-draggable {
+  cursor: grab;
+}
+
+.tf-gf-step-draggable:active {
+  cursor: grabbing;
+}
+
+.tf-gf-step-grip {
+  color: var(--muted-foreground, #8b949e);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.tf-gf-step:hover .tf-gf-step-grip,
+.tf-gf-step-selected .tf-gf-step-grip {
+  opacity: 0.95;
 }
 
 .tf-gf-step:hover {
@@ -1997,7 +2110,16 @@ textarea {
   width: 11px !important;
   height: 11px !important;
   border: 2px solid var(--card, #161b24) !important;
-  transition: box-shadow 0.14s ease;
+  transition: box-shadow 0.14s ease, opacity 0.14s ease;
+}
+
+.tf-gf-handle-subtle {
+  opacity: 0.25;
+}
+
+.tf-gf-step:hover .tf-gf-handle-subtle,
+.tf-gf-step-selected .tf-gf-handle-subtle {
+  opacity: 1;
 }
 
 .tf-gf-handle-in {
@@ -2018,14 +2140,54 @@ textarea {
   box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.6);
 }
 
+.tf-gf-handle-decision {
+  background: #f59e0b !important;
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.58);
+}
+
+.tf-gf-handle-decision:hover {
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.72);
+}
+
+.tf-gf-step-action-decision-active {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fbbf24;
+}
+
+.tf-gf-branch-cycle-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.tf-gf-branch-cycle-btn:hover {
+  text-decoration: underline;
+}
+
+.tf-edge-del-branch {
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+}
+
+.tf-edge-del-branch:hover {
+  background: rgba(239, 68, 68, 0.55);
+  color: #fee2e2;
+}
+
 /* Floating Selected-Step Inspector Strip (bottom-left above toolbar) */
 .tf-gf-inspector {
   position: absolute;
   left: 14px;
   bottom: 72px;
   z-index: 20;
-  width: 468px;
+  width: 486px;
   max-width: calc(100% - 28px);
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
   background: color-mix(in srgb, var(--card, #161b24) 96%, transparent);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border, #2c3547);
@@ -2068,6 +2230,138 @@ textarea {
   font-size: 12px;
 }
 
+.tf-gf-shape-picker {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.tf-gf-shape-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #2c3547);
+  background: var(--content, #0f131b);
+  color: var(--muted-foreground, #8b949e);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.tf-gf-shape-pill:hover {
+  color: var(--foreground, #e6edf3);
+  border-color: color-mix(in srgb, var(--primary, #22c55e) 45%, var(--border, #2c3547));
+}
+
+.tf-gf-shape-pill.active {
+  background: color-mix(in srgb, var(--primary, #22c55e) 16%, var(--content, #0f131b));
+  border-color: var(--primary, #22c55e);
+  color: #bbf7d0;
+}
+
+.tf-gf-shape-pill-decision.active {
+  background: color-mix(in srgb, #f59e0b 18%, var(--content, #0f131b));
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+
+.tf-gf-branches-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--content, #0f131b) 88%, transparent);
+  border: 1px solid var(--card-border, #222a38);
+}
+
+.tf-gf-branches-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tf-gf-branches-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground, #8b949e);
+  white-space: nowrap;
+}
+
+.tf-gf-branch-add-select {
+  width: 220px;
+  max-width: 58%;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+
+.tf-gf-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tf-gf-branch-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tf-gf-branch-type-chip {
+  min-width: 54px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid;
+  background: var(--card, #161b24);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tf-gf-branch-label-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  font-size: 11.5px;
+}
+
+.tf-gf-branch-target {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--muted-foreground, #8b949e);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tf-gf-restore-edges-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px dashed var(--border, #2c3547);
+  background: transparent;
+  color: var(--muted-foreground, #8b949e);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tf-gf-restore-edges-btn:hover {
+  color: var(--foreground, #e6edf3);
+  border-color: #38bdf8;
+}
+
 .tf-gf-inspector-actions {
   display: flex;
   align-items: center;
@@ -2090,6 +2384,12 @@ textarea {
 
 .tf-gf-toolbar {
   gap: 7px;
+}
+
+.tf-gf-organize-btn-active {
+  border-color: color-mix(in srgb, #38bdf8 55%, var(--border, #2c3547));
+  background: color-mix(in srgb, #38bdf8 12%, var(--content, #10151e));
+  color: #bae6fd;
 }
 
 .tf-gf-orient-toggle button {
